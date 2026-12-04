@@ -11,7 +11,7 @@ import { markFirstStudyDone } from "@/lib/install";
 import { langAttr } from "@/lib/languages";
 import { routes } from "@/lib/routes";
 import { useShortcutsEnabled } from "@/lib/shortcuts";
-import { dueCards, reviewState } from "@/lib/studyStats";
+import { nextReviewWhen, studyCards } from "@/lib/studyStats";
 import styles from "./page.module.scss";
 
 const ACTION_LOCK_MS = 400;
@@ -27,9 +27,9 @@ function BackLink({ href, label }: { href: string; label: string }) {
 
 function EstudarLoading() {
   return (
-    <main id="main-content" className={`${styles.main} ${styles.studyMain}`}>
+    <main id="main-content" tabIndex={-1} className={`${styles.main} ${styles.studyMain}`}>
       <div className={styles.topBar}>
-        <BackLink href={routes.decks} label="Sair" />
+        <BackLink href={routes.decks} label="Sair do estudo" />
         <Skeleton width="5.5rem" height="2.875rem" radius="9999px" />
       </div>
       <LoadingStatus>Preparando as fichas...</LoadingStatus>
@@ -66,10 +66,10 @@ function EstudarContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const deckSlug = searchParams.get("deck") || "";
-  // "Revisar agora": a rodada tem só as fichas erradas e as que chegaram na data de
-  // revisão (o endereço antigo, so=erradas, continua valendo)
-  const so = searchParams.get("so");
-  const [onlyMissed, setOnlyMissed] = useState(so === "revisar" || so === "erradas");
+  // "Estudar" traz só as fichas da vez (novas, erradas e as que chegaram na data de
+  // revisão); so=todas traz todas. Os endereços antigos do "Revisar agora" (so=revisar,
+  // so=erradas) caem na rodada da vez
+  const [allCards, setAllCards] = useState(searchParams.get("so") === "todas");
 
   // O baralho vem do aparelho; as fichas da rodada são fixadas ao começar, para
   // uma atualização vinda da conta não mudar as fichas no meio do estudo
@@ -92,21 +92,46 @@ function EstudarContent() {
   // Trava curta após cada ação: um toque duplo em "Ver resposta" não vira "Errei"
   // e um toque duplo em "Acertei" não pula a ficha seguinte sem ser vista
   const lockUntilRef = useRef(0);
-  // Respostas da rodada: vão juntas para o histórico no fim (fila da conta)
+  // Respostas da rodada que ainda não foram guardadas (vão juntas para o histórico)
   const startedAtRef = useRef(new Date().toISOString());
   const answersRef = useRef<{ cardId: string; wasCorrect: boolean; answeredAt: string }[]>([]);
+  const deckIdRef = useRef<string | undefined>(undefined);
+  deckIdRef.current = deck?.id;
+
+  // Guarda as respostas e esvazia a lista: no fim da rodada e também ao sair no meio
+  // ("Sair do estudo", fechar a aba, Voltar). Esvaziar antes evita contar duas vezes;
+  // rodada sem nenhuma resposta não guarda nada
+  const saveAnswers = useCallback(() => {
+    const answers = answersRef.current;
+    if (!deckIdRef.current || answers.length === 0) return;
+    answersRef.current = [];
+    try {
+      // Baralho da conta: o resultado entra na fila (vai para o histórico com internet)
+      saveStudyResult(deckIdRef.current, { startedAt: startedAtRef.current, answers });
+    } catch {
+      // Sem espaço no aparelho: o resumo continua na tela, só o histórico não é guardado
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", saveAnswers);
+    return () => {
+      window.removeEventListener("pagehide", saveAnswers);
+      saveAnswers();
+    };
+  }, [saveAnswers]);
 
   const cardsFor = useCallback(
-    (missedOnly: boolean): CardResponse[] => {
-      const all = deck?.cards || [];
-      return missedOnly ? dueCards(all) : all;
+    (all: boolean): CardResponse[] => {
+      const cards = deck?.cards || [];
+      return all ? cards : studyCards(cards);
     },
     [deck]
   );
 
   useEffect(() => {
-    if (deck && cards === null) setCards(cardsFor(onlyMissed));
-  }, [deck, cards, cardsFor, onlyMissed]);
+    if (deck && cards === null) setCards(cardsFor(allCards));
+  }, [deck, cards, cardsFor, allCards]);
 
   const roundCards = cards ?? [];
   const currentCard: CardResponse | undefined = roundCards[currentIndex];
@@ -165,26 +190,18 @@ function EstudarContent() {
       setIsFinished(true);
       // A sugestão de instalar só aparece depois que a pessoa viu o CardVoz funcionar
       markFirstStudyDone();
-
-      // Baralho da conta: o resultado entra na fila (vai para o histórico com internet)
-      if (deck) {
-        try {
-          saveStudyResult(deck.id, { startedAt: startedAtRef.current, answers: answersRef.current });
-        } catch {
-          // Sem espaço no aparelho: o resumo continua na tela, só o histórico não é guardado
-        }
-      }
+      saveAnswers();
     },
-    [currentCard, isFinished, currentIndex, correctCount, roundCards.length, deck, acquireLock]
+    [currentCard, isFinished, currentIndex, correctCount, roundCards.length, acquireLock, saveAnswers]
   );
 
-  /** Nova rodada: todas as fichas ou só as erradas, já com o resultado da rodada que acabou */
-  const restartSession = (missedOnly: boolean) => {
+  /** Nova rodada: todas as fichas ou só as da vez, já com o resultado da rodada que acabou */
+  const restartSession = (all: boolean) => {
     answeredIndexRef.current = null;
     answersRef.current = [];
     startedAtRef.current = new Date().toISOString();
-    setOnlyMissed(missedOnly);
-    if (deck) setCards(cardsFor(missedOnly));
+    setAllCards(all);
+    if (deck) setCards(cardsFor(all));
     setCurrentIndex(0);
     setIsRevealed(false);
     setCorrectCount(0);
@@ -223,7 +240,7 @@ function EstudarContent() {
 
   if (loadError) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink href={routes.decks} label="Meus baralhos" />
         <section className={styles.messageCard}>
           <h1 className={styles.messageTitle}>As fichas não carregaram</h1>
@@ -240,7 +257,7 @@ function EstudarContent() {
 
   if (!deck) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink href={routes.decks} label="Meus baralhos" />
         <section className={styles.messageCard}>
           <h1 className={styles.messageTitle}>Baralho não encontrado</h1>
@@ -248,7 +265,7 @@ function EstudarContent() {
             Este baralho não existe mais ou o endereço está incorreto.
           </p>
           <Button href={routes.decks} variant="primary" size="lg">
-            Voltar aos baralhos
+            Voltar aos meus baralhos
           </Button>
         </section>
       </main>
@@ -257,39 +274,35 @@ function EstudarContent() {
 
   const deckHref = routes.deck(deck.slug || deck.id);
   // Depois de salvar a rodada, o baralho já tem a revisão nova de cada ficha
-  const dueNow = dueCards(deck.cards || []).length;
-  // Data da revisão mais próxima, para o aviso de "nenhuma para revisar"
-  const upcoming = (deck.cards || [])
-    .map((c) => reviewState(c).nextReviewAt)
-    .filter((d): d is string => d !== null)
-    .sort()[0];
-  const nextReview = upcoming
-    ? new Date(upcoming).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })
-    : null;
+  const dueNow = studyCards(deck.cards || []).length;
+  // Quando a próxima ficha volta: "amanhã", "em 3 dias", "em 12 de dezembro"
+  const nextReview = nextReviewWhen(deck.cards || []);
 
-  if (roundCards.length === 0 && onlyMissed && (deck.cards?.length ?? 0) > 0) {
+  if (roundCards.length === 0 && !allCards && (deck.cards?.length ?? 0) > 0) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink href={deckHref} label={deck.title} />
         <section className={styles.messageCard}>
-          <h1 className={styles.messageTitle}>Nenhuma ficha para revisar agora</h1>
+          <h1 className={styles.messageTitle}>Nenhuma ficha para estudar agora</h1>
           <p className={styles.messageText}>
-            {nextReview
-              ? <>A próxima revisão de <strong>{deck.title}</strong> é em {nextReview}.</>
-              : <>Você ainda não estudou <strong>{deck.title}</strong>. Comece estudando todas.</>}
+            Você está em dia com <strong>{deck.title}</strong>.
+            {nextReview && <> A próxima revisão é {nextReview}.</>}
           </p>
-          {/* Mesmo endereço sem o "so": um link não remontaria a página e o filtro
-              de revisão continuaria ligado. A rodada recomeça aqui e a URL acompanha */}
+          <Button href={routes.decks} variant="primary" size="lg">
+            Voltar aos meus baralhos
+          </Button>
+          {/* Um link para o mesmo endereço com "so=todas" não remontaria a página: a
+              rodada recomeça aqui e a URL acompanha */}
           <Button
-            variant="primary"
+            variant="secondary"
             size="lg"
             onClick={() => {
-              restartSession(false);
-              router.replace(routes.study(deck.slug || deck.id));
+              restartSession(true);
+              router.replace(routes.studyAll(deck.slug || deck.id));
             }}
           >
-            <Play style={{ fill: "currentColor" }} aria-hidden="true" />
-            <span>Estudar todas</span>
+            <Play aria-hidden="true" />
+            <span>Estudar todas mesmo assim</span>
           </Button>
         </section>
       </main>
@@ -298,7 +311,7 @@ function EstudarContent() {
 
   if (roundCards.length === 0) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink href={deckHref} label={deck.title} />
         <section className={styles.messageCard}>
           <h1 className={styles.messageTitle}>Este baralho ainda não tem fichas</h1>
@@ -316,26 +329,36 @@ function EstudarContent() {
 
   if (isFinished) {
     const total = roundCards.length;
+    const againNow = incorrectCount > 0 && dueNow > 0;
+    const comeBack = dueNow === 0 ? nextReview : null;
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink href={deckHref} label={deck.title} />
         <section className={styles.messageCard} aria-labelledby="finished-title">
           <span className={styles.celebrate} aria-hidden="true">
             <PartyPopper />
           </span>
           <h1 id="finished-title" ref={finishedRef} tabIndex={-1} className={styles.messageTitle}>
-            Sessão concluída!
+            Rodada concluída!
             <span className="sr-only">
               {" "}
-              Você acertou {correctCount} de {total} fichas, {scorePercentage}% de
-              aproveitamento.
+              Você acertou {correctCount} de {total} {total === 1 ? "ficha" : "fichas"},{" "}
+              {scorePercentage}% de aproveitamento.
+              {/* Lido junto com o resultado: é aqui que a revisão espaçada aparece. Com
+                  ficha errada para estudar já, quem fala é o botão "Estudar as que errei" */}
+              {comeBack && ` Próxima revisão: ${comeBack}.`}
             </span>
           </h1>
           <p className={styles.messageText}>
-            Você {onlyMissed ? "revisou" : "estudou"}{" "}
-            {total === 1 ? "a ficha" : `as ${total} fichas`}
-            {onlyMissed ? " para revisar" : ""} de <strong>{deck.title}</strong>.
+            Você estudou {total === 1 ? "a ficha" : `as ${total} fichas`}
+            {!allCards && total < (deck.cards?.length ?? 0) ? " da vez" : ""} de <strong>{deck.title}</strong>.
           </p>
+          {/* Só visual: o título acima já anuncia */}
+          {comeBack && (
+            <p className={styles.messageText} aria-hidden="true">
+              Próxima revisão: {comeBack}.
+            </p>
+          )}
 
           {/* Só visual: o título acima já anuncia acertos e aproveitamento */}
           <ul className={styles.stats} aria-hidden="true">
@@ -358,25 +381,27 @@ function EstudarContent() {
           </ul>
 
           <div className={styles.finishedActions}>
-            {/* Errou alguma: revisar é o próximo passo mais útil, então vem primeiro */}
-            {incorrectCount > 0 && dueNow > 0 && (
-              <Button variant="primary" size="lg" block onClick={() => restartSession(true)}>
+            {/* Errou alguma: elas já são fichas da vez de novo, e estudá-las é o próximo
+                passo mais útil. Acertou tudo: a rodada de hoje acabou */}
+            {againNow ? (
+              <Button variant="primary" size="lg" block onClick={() => restartSession(false)}>
                 <RotateCcw aria-hidden="true" />
-                <span>Revisar agora ({dueNow})</span>
+                <span>Estudar as que errei ({dueNow})</span>
+              </Button>
+            ) : (
+              <Button variant="primary" size="lg" block href={routes.decks}>
+                Voltar aos meus baralhos
               </Button>
             )}
-            <Button
-              variant={incorrectCount > 0 && dueNow > 0 ? "secondary" : "primary"}
-              size="lg"
-              block
-              onClick={() => restartSession(false)}
-            >
-              {incorrectCount > 0 ? <Play aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-              <span>{incorrectCount > 0 ? "Estudar todas de novo" : "Estudar de novo"}</span>
+            <Button variant="secondary" size="lg" block onClick={() => restartSession(true)}>
+              <Play aria-hidden="true" />
+              <span>Estudar todas de novo</span>
             </Button>
-            <Button variant="secondary" size="md" block href={routes.decks}>
-              Voltar aos baralhos
-            </Button>
+            {againNow && (
+              <Button variant="secondary" size="md" block href={routes.decks}>
+                Voltar aos meus baralhos
+              </Button>
+            )}
           </div>
         </section>
       </main>
@@ -387,9 +412,10 @@ function EstudarContent() {
   const progress = Math.round((position / roundCards.length) * 100);
 
   return (
-    <main id="main-content" className={`${styles.main} ${styles.studyMain}`}>
+    <main id="main-content" tabIndex={-1} className={`${styles.main} ${styles.studyMain}`}>
       <div className={styles.topBar}>
-        <BackLink href={deckHref} label="Sair" />
+        {/* "do estudo": ouvido sem a tela, só "Sair" parece "Sair da conta" */}
+        <BackLink href={deckHref} label="Sair do estudo" />
         {/* Só visual: o título da pergunta já anuncia "Pergunta 2 de 10" */}
         <p className={styles.counter} aria-hidden="true">
           {position} de {roundCards.length}
@@ -403,7 +429,7 @@ function EstudarContent() {
       <article className={styles.studyCard}>
         <h1 className={styles.deckTitle}>
           {deck.title}
-          {onlyMissed && " · revisão"}
+          {allCards && " · todas as fichas"}
         </h1>
 
         <h2 ref={questionRef} tabIndex={-1} className={styles.faceBlock}>

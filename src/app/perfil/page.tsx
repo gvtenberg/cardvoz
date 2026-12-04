@@ -14,19 +14,25 @@ export default function PerfilPage() {
   const { user } = useAuth();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [status, setStatus] = useState({ message: "", isError: false });
   const [downloading, setDownloading] = useState(false);
-  const [confirmMessage, setConfirmMessage] = useState("");
+  const [confirm, setConfirm] = useState({ message: "", isError: false });
   const [sendingConfirmation, setSendingConfirmation] = useState(false);
   const [openingPanel, setOpeningPanel] = useState(false);
 
   const sendConfirmation = async () => {
     if (sendingConfirmation) return;
     setSendingConfirmation(true);
+    // Limpa antes: pedir o link de novo dá a mesma frase, e o leitor de tela só
+    // anuncia quando o texto muda
+    setConfirm({ message: "", isError: false });
     try {
-      setConfirmMessage(await resendEmailConfirmation());
+      setConfirm({ message: await resendEmailConfirmation(), isError: false });
     } catch (error) {
-      setConfirmMessage(errorMessage(error, "Não foi possível enviar o link. Tente de novo."));
+      setConfirm({
+        message: errorMessage(error, "Não foi possível enviar o link. Tente de novo."),
+        isError: true,
+      });
     } finally {
       setSendingConfirmation(false);
     }
@@ -36,12 +42,15 @@ export default function PerfilPage() {
   const downloadData = async () => {
     if (downloading) return;
     setDownloading(true);
-    setStatusMessage("Preparando os seus dados...");
+    setStatus({ message: "Preparando os seus dados...", isError: false });
     try {
       downloadJson(`cardvoz-meus-dados-${new Date().toISOString().slice(0, 10)}.json`, await exportAccount());
-      setStatusMessage("Seus dados foram baixados para a pasta Downloads.");
+      setStatus({ message: "Seus dados foram baixados para a pasta Downloads.", isError: false });
     } catch (error) {
-      setStatusMessage(errorMessage(error, "Não foi possível baixar os seus dados. Tente de novo."));
+      setStatus({
+        message: errorMessage(error, "Não foi possível baixar os seus dados. Tente de novo."),
+        isError: true,
+      });
     } finally {
       setDownloading(false);
     }
@@ -72,7 +81,7 @@ export default function PerfilPage() {
   if (!user) return null;
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <h1 className={styles.title}>Seu perfil</h1>
 
       <section className={styles.panel} aria-labelledby="dados-titulo">
@@ -106,8 +115,11 @@ export default function PerfilPage() {
             <p>
               Confirme o seu e-mail para poder entrar também com o Google nesta conta.
             </p>
-            <p role="status" className={confirmMessage ? styles.status : "sr-only"}>
-              {confirmMessage}
+            <p
+              role="status"
+              className={confirm.message ? (confirm.isError ? styles.statusError : styles.status) : "sr-only"}
+            >
+              {confirm.message}
             </p>
             <Button variant="soft" size="md" onClick={sendConfirmation} aria-disabled={sendingConfirmation || undefined}>
               {sendingConfirmation ? "Enviando..." : "Enviar link de confirmação"}
@@ -140,8 +152,11 @@ export default function PerfilPage() {
         <h2 id="privacidade-titulo" className={styles.panelTitle}>
           Seus dados na conta
         </h2>
-        <p role="status" className={statusMessage ? styles.status : "sr-only"}>
-          {statusMessage}
+        <p
+          role="status"
+          className={status.message ? (status.isError ? styles.statusError : styles.status) : "sr-only"}
+        >
+          {status.message}
         </p>
         <div className={styles.actions}>
           <Button variant="secondary" size="md" onClick={downloadData} aria-disabled={downloading || undefined}>

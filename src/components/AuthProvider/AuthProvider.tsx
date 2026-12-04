@@ -15,7 +15,7 @@ import {
 import { errorMessage } from "@/lib/http";
 import { reconnectAction, setActiveAccount, setOnline, syncAccount } from "@/lib/data";
 import { clearSavedAccount, getSavedAccount, saveAccount } from "@/lib/local/account";
-import { convertCopiesToDevice } from "@/lib/data/transfer";
+import { convertCopiesToDevice, leavePreviousAccount } from "@/lib/data/transfer";
 
 /** "erro": havia sessão, mas não deu para conferir (sem internet, API fora do ar, limite de tentativas). */
 export type AuthStatus = "carregando" | "logado" | "deslogado" | "erro";
@@ -72,6 +72,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stop = onSessionChange((nextUser, reason) => {
+      // Antes de a nova conta virar a ativa: os baralhos da anterior (que não saiu)
+      // deixam de ser cópias da conta e entram na pergunta "Levar para sua conta?"
+      if (nextUser) leavePreviousAccount(nextUser.id);
       setUser(nextUser);
       setStatus(nextUser ? "logado" : "deslogado");
       setEndReason(nextUser ? null : (reason ?? null));
@@ -133,8 +136,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (action === "restaurar") restore();
       else if (action === "sincronizar") void syncAccount();
     };
+    // Voltou para o app: a fila que parou num erro temporário da API (que não gera o
+    // evento "online") tenta de novo, em vez de esperar a próxima alteração
+    const handleVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) handleOnline();
+    };
     window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisible);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisible);
+    };
   }, [restore]);
 
   const value = useMemo<AuthContextValue>(

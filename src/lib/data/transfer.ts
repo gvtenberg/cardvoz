@@ -4,6 +4,8 @@
  * e components/LogoutDialog.
  */
 import { ApiError, type DeckDetailResponse } from "@/lib/api";
+import { MAX_CARDS_PER_IMPORT } from "@/lib/limits";
+import { getSavedAccount } from "@/lib/local/account";
 import {
   findLocalDeck,
   fromApiDeck,
@@ -13,10 +15,17 @@ import {
   updateLocalDeck,
   type LocalDeck,
 } from "@/lib/local/decks";
-import { clearQueue, enqueue, hasEditsPendingFor, languagesInput, reconcileCreated } from "@/lib/local/queue";
+import {
+  clearQueue,
+  enqueue,
+  hasEditsPendingFor,
+  languagesInput,
+  readQueue,
+  reconcileCreated,
+} from "@/lib/local/queue";
 import { readJson, writeJson } from "@/lib/local/storage";
 import { statsPayload } from "@/lib/studyStats";
-import { isCurrentAccount } from "./index";
+import { isCurrentAccount, setActiveAccount } from "./index";
 
 export type TransferApi = Pick<
   typeof import("@/lib/api"),
@@ -92,8 +101,12 @@ async function upload(local: LocalDeck, title: string, userId: string, api: Tran
     title,
     category: local.category,
     ...languagesInput(local.questionLang, local.answerLang),
-    // O histórico estudado sem login vai junto, para não recomeçar do zero
-    cards: cards.map((c) => ({ question: c.question, answer: c.answer, ...statsPayload(c) })),
+    // O histórico estudado sem login vai junto, para não recomeçar do zero. A API aceita
+    // até MAX_CARDS_PER_IMPORT por pedido: as que passam disso faltam na resposta e a
+    // conferência abaixo as põe na fila, uma a uma
+    cards: cards
+      .slice(0, MAX_CARDS_PER_IMPORT)
+      .map((c) => ({ question: c.question, answer: c.answer, ...statsPayload(c) })),
   });
 
   // A pessoa saiu da conta enquanto o envio terminava: não traz a conta de volta ao aparelho
@@ -126,6 +139,8 @@ async function upload(local: LocalDeck, title: string, userId: string, api: Tran
     account: { userId, remoteId: created.id, remoteUpdatedAt: created.updatedAt ?? null },
     editedOffAccount: false,
     upload: null,
+    // Já foram junto, no histórico das fichas: religar de novo os contaria duas vezes
+    offAccountStudies: undefined,
     cards: fresh.cards.map((c) => {
       const remoteId = ids.get(c.id);
       return remoteId ? { ...c, id: remoteId, aliases: [...(c.aliases ?? []), c.id] } : c;
@@ -162,11 +177,12 @@ export async function transferDeck(
     }
 
     case "ficarConta": {
+      // Busca antes de apagar o do aparelho: se a conta já não tem o baralho (excluído
+      // em outro aparelho), este é o único que existe e vai para a conta em vez de sumir
+      const remote = duplicate ? await api.getDeck(duplicate.remoteId) : null;
+      if (duplicate && !remote) return upload(local, local.title, userId, api);
       removeLocalDeck(local.id);
-      if (duplicate) {
-        const remote = await api.getDeck(duplicate.remoteId);
-        if (remote) saveLocalDeck(fromApiDeck(remote, userId));
-      }
+      if (remote) saveLocalDeck(fromApiDeck(remote, userId));
       return;
     }
   }
@@ -187,19 +203,48 @@ export function convertCopiesToDevice(userId: string, reason: LeaveReason = "man
   try {
     writeJson(LEAVE_KEY, reason);
   } catch {}
+  const queued = readQueue(userId);
   for (const deck of listLocalDecks()) {
     if (deck.kind !== "conta" || deck.account?.userId !== userId) continue;
     const neverSent = !deck.account.remoteId;
     // Alterações que não chegaram à conta já estão aplicadas aqui: na volta, a pessoa decide
     const pending = hasEditsPendingFor(userId, deck.id);
+    // Estudo que não chegou à conta: fica guardado no baralho e volta para a fila quando
+    // ele for religado (relinkUnchanged). Sem isso, a cópia da conta chegaria por cima e
+    // apagaria os acertos e erros. Baralho editado ou nunca enviado leva o histórico
+    // nas próprias fichas, ao ser levado para a conta
+    const studies =
+      neverSent || pending
+        ? []
+        : queued.flatMap((i) =>
+            i.type === "estudo" && i.deckId === deck.id
+              ? [{ startedAt: i.startedAt, completedAt: i.completedAt, answers: i.answers.slice(i.sentAnswers ?? 0) }]
+              : []
+          );
     updateLocalDeck(deck.id, (d) => ({
       ...d,
       kind: "aparelho",
       account: neverSent ? null : d.account,
       editedOffAccount: pending && !neverSent,
+      ...(studies.length > 0 ? { offAccountStudies: [...(d.offAccountStudies ?? []), ...studies] } : {}),
     }));
   }
   clearQueue();
+}
+
+/**
+ * Outra conta entrou sem a anterior ter saído (a sessão dela estava em erro ou ainda
+ * sendo conferida): os baralhos da anterior viram do aparelho, como no fim de sessão.
+ * Sem isso ficariam na lista como cópias de uma conta que não está mais ativa, e a
+ * fila dela seria apagada pela primeira alteração da conta nova.
+ */
+export function leavePreviousAccount(nextUserId: string): void {
+  const previous = getSavedAccount();
+  if (!previous || previous.id === nextUserId) return;
+  // Como no "Sair da conta": primeiro desliga a conta, para uma sincronização dela
+  // ainda em andamento parar de gravar
+  setActiveAccount(null);
+  convertCopiesToDevice(previous.id, "sessao");
 }
 
 /** Sair apagando: as cópias saem do aparelho (continuam na conta). */

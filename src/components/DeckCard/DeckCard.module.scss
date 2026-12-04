@@ -94,9 +94,3 @@
   }
 }
 
-// Com "Revisar agora" são três botões: "Ver fichas" ocupa a linha inteira
-.wide {
-  @include respond-to(sm) {
-    grid-column: 1 / -1;
-  }
-}

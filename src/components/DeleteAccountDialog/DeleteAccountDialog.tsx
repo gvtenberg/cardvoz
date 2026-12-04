@@ -37,13 +37,20 @@ export function DeleteAccountDialog({ open, onClose }: DeleteAccountDialogProps)
   const [busy, setBusy] = useState(false);
   const askPassword = user?.hasPassword !== false;
 
-  const close = () => {
+  const reset = () => {
     setEmail("");
     setPassword("");
     setEmailError("");
     setPasswordError("");
     setFormError("");
     onClose();
+  };
+
+  // Com a exclusão já pedida não dá mais para cancelar (ela não tem volta): "Cancelar"
+  // não fecha, e o Dialog (locked) segura também o Esc e o "Fechar". Fechar ali
+  // pareceria que cancelou, e a conta seria excluída do mesmo jeito
+  const close = () => {
+    if (!busy) reset();
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -86,7 +93,8 @@ export function DeleteAccountDialog({ open, onClose }: DeleteAccountDialogProps)
     setActiveAccount(null);
     removeAccountCopies(user.id);
     clearSavedAccount();
-    close();
+    setBusy(false);
+    reset();
     logout();
     announce("Sua conta foi excluída. Os baralhos que estavam só neste aparelho continuam aqui.");
     router.replace(routes.decks);
@@ -96,6 +104,7 @@ export function DeleteAccountDialog({ open, onClose }: DeleteAccountDialogProps)
     <Dialog
       open={open}
       onClose={close}
+      locked={busy}
       title="Excluir sua conta?"
       footer={
         <div className={styles.actions}>
@@ -108,7 +117,7 @@ export function DeleteAccountDialog({ open, onClose }: DeleteAccountDialogProps)
           >
             {busy ? "Excluindo..." : "Excluir conta"}
           </Button>
-          <Button variant="ghost" size="md" onClick={close}>
+          <Button variant="ghost" size="md" onClick={close} aria-disabled={busy || undefined}>
             Cancelar
           </Button>
         </div>

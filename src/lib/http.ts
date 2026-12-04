@@ -79,9 +79,11 @@ export async function safeFetch(url: string, init?: RequestInit): Promise<Respon
   }
 }
 
-/** Texto de erro para mostrar na tela: sem conexão tem mensagem própria. */
+/** Texto de erro para mostrar na tela: sem conexão, limite de tentativas e serviço indisponível têm mensagem própria. */
 export function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError && (error.status === 0 || error.status === 429)) {
+  // 503: a API diz o que falta ("O envio de e-mail ainda não está configurado. Peça
+  // ajuda à equipe"). Com o texto padrão, a pessoa ficava em "Tente de novo" sem fim
+  if (error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status === 503)) {
     return error.message;
   }
   // Espaço do aparelho cheio: a mensagem diz o que fazer (exportar e apagar)

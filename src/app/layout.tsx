@@ -30,7 +30,7 @@ const atkinson = Atkinson_Hyperlegible({
 export const metadata: Metadata = {
   title: "CardVoz - Fichas de Estudo Acessíveis",
   description:
-    "Fichas de estudo e memorização ativa projetadas para pessoas cegas e com baixa visão, compatíveis com leitores de tela (TalkBack, NVDA e VoiceOver).",
+    "Fichas de estudo e memorização ativa projetadas para pessoas cegas e com baixa visão, compatíveis com leitores de tela (TalkBack e NVDA).",
   // Permite instalar o CardVoz na tela inicial e abrir como aplicativo
   manifest: "/manifest.webmanifest",
   // O ícone do iPhone vem de src/app/apple-icon.png (convenção do Next)

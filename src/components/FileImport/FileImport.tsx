@@ -36,7 +36,9 @@ function foundText(result: ImportResult): string {
 export function FileImport({ value, onChange, disabled = false }: FileImportProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
   const focusInputRef = useRef(false);
+  const focusSummaryRef = useRef(false);
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -46,6 +48,11 @@ export function FileImport({ value, onChange, disabled = false }: FileImportProp
       focusInputRef.current = false;
       inputRef.current?.focus();
     }
+    // Arquivo lido: o campo e o "Escolher arquivo" somem, e o foco vai para o resultado
+    if (value && focusSummaryRef.current) {
+      focusSummaryRef.current = false;
+      summaryRef.current?.focus();
+    }
   }, [value]);
 
   const handleFile = async (file: File | undefined) => {
@@ -53,6 +60,7 @@ export function FileImport({ value, onChange, disabled = false }: FileImportProp
     setError("");
     try {
       const result = await readImportFile(file);
+      focusSummaryRef.current = true;
       onChange(result);
       setAnnouncement(`${foundText(result)} no arquivo ${result.fileName}.`);
     } catch (err) {
@@ -173,7 +181,7 @@ export function FileImport({ value, onChange, disabled = false }: FileImportProp
               <FileCheck2 />
             </span>
             <div>
-              <p className={styles.summaryTitle}>
+              <p ref={summaryRef} tabIndex={-1} className={styles.summaryTitle}>
                 {foundText(value)}
               </p>
               <p className={styles.summaryMeta}>
