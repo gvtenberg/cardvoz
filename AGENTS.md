@@ -81,7 +81,8 @@ src/
 │   ├── http.ts                 # URL da API, ApiError, errorMessage
 │   ├── auth/session.ts         # Tokens, renovação (uma por vez, entre abas), logout
 │   ├── auth/google.ts          # Ida ao Google (PKCE + state) e leitura da volta
-│   ├── routes.ts               # Endereços internos, páginas públicas e safeRedirect
+│   ├── routes.ts               # Endereços internos, páginas que pedem login (PROTECTED_PATHS) e safeRedirect
+│   ├── limits.ts               # Limites da API (nome 200, texto de ficha 5000, 1000 fichas por pedido), conferidos no aparelho
 │   └── importCards.ts          # Leitura de fichas de arquivos TXT/CSV/JSON
 └── styles/
     ├── _variables.scss         # Tokens SCSS (tipografia, toque, raios, sombras, breakpoints)
@@ -116,11 +117,11 @@ scripts/conferir-telas.mjs      # npm run telas: rolagem lateral, texto < 16px e
 | `/estudar/?deck=<slug>` | Estudo | `deck` = slug ou id; `so=revisar` = Revisar agora (erradas e as da data de revisão) |
 
 - **Sempre gere links com `routes`** (`src/lib/routes.ts`): `routes.deck(slug)`, `routes.addCards(slug)`, `routes.study(slug)`, `routes.review(slug)` (Revisar agora), `routes.newDeck`, `routes.importDeck`, `routes.decks` (lista de baralhos), `routes.home` (landing page), `routes.login`, `routes.loginThenReturn(caminho)`, `routes.register`, `routes.registerThenReturn(caminho)`, `routes.forgotPassword`, `routes.resetPassword`, `routes.confirmEmail`, `routes.profile` e `routes.privacy`. Não escreva caminhos à mão.
-- **Toda página pede login, exceto as de `PUBLIC_PATHS`** (`/`, `/entrar/`, `/cadastro/`, `/esqueci-senha/`, `/redefinir-senha/`, `/confirmar-email/`, `/privacidade/` e as de baralhos e estudo: `/baralhos/`, `/baralhos/novo/`, `/baralho/`, `/baralho/adicionar/`, `/estudar/`). Hoje só `/perfil/` é protegida. Quem protege é o `<AuthGate>` no layout: página nova já nasce protegida, sem checagem própria. Para criar uma página pública, adicione-a em `PUBLIC_PATHS`.
+- **Só as páginas de `PROTECTED_PATHS` (`src/lib/routes.ts`) pedem login.** Hoje é só `/perfil/`: baralhos e estudo funcionam sem conta, e as demais são públicas. Quem protege é o `<AuthGate>` no layout; página nova que pede login entra na lista. Endereço que não existe mostra "Página não encontrada" (`src/app/not-found.tsx`), sem mandar para Entrar (até a 0.15 toda página fora de uma lista de públicas pedia login, e um link errado parecia exigir conta).
 - Endereço de retorno vindo da URL (`?voltar=`) passa sempre por `safeRedirect()`, que só aceita caminhos internos (evita *open redirect*). Ela resolve o endereço com `new URL`, como o navegador: conferir só os primeiros caracteres deixa passar `/%09/site.com` (o navegador apaga o tab e lê `//site.com`).
 - Dados variáveis (qual baralho) vão na **query string**, nunca em segmentos dinâmicos `[id]`, porque o site é estático.
 - Páginas que usam `useSearchParams` **precisam** de `<Suspense>` em volta do conteúdo (exigência do export estático). Padrão: um componente `XContent` com a lógica e o `export default` envolvendo-o em `<Suspense fallback={<XLoading />}>`.
-- Nova página: crie `src/app/<rota>/page.tsx` + `page.module.scss` e adicione o endereço em `routes.ts`.
+- Nova página: crie `src/app/<rota>/page.tsx` + `page.module.scss` + `layout.tsx` com o título (`export const metadata = { title: "Nome | CardVoz" }`) e adicione o endereço em `routes.ts`. O título próprio é o que o leitor de tela anuncia ao trocar de página (WCAG 2.4.2); sem ele, todas as páginas se chamavam igual e a troca era muda.
 
 ---
 
@@ -133,7 +134,8 @@ scripts/conferir-telas.mjs      # npm run telas: rolagem lateral, texto < 16px e
 - Ids de baralhos criados sem internet mudam quando a fila os envia; o id antigo fica em `aliases` e o endereço antigo continua abrindo o baralho.
 - Se o mesmo baralho for editado em dois aparelhos, vale a última alteração enviada (decisão do grupo).
 - Ao entrar, `AccountTransfer` pergunta se leva os baralhos do aparelho para a conta; ao sair, `LogoutDialog` pergunta se mantém ou apaga as cópias. Sessão que termina sozinha vale como "manter". Regras em `data/transfer.ts`.
-- Rotas da parte 4 (`importDeck`, `getDeckChanges`, `completeStudySession`) vão com o id gerado no aparelho (`id`): a API responde 200 com o que já salvou se o mesmo pedido chegar de novo. Desde a 0.11.0 não há caminho antigo: erro dessas rotas é erro de verdade (`ApiError`).
+- Rotas da parte 4 (`importDeck`, `getDeckChanges`, `completeStudySession`) vão com o id gerado no aparelho (`id`): a API responde 200 com o que já salvou se o mesmo pedido chegar de novo. Desde a 0.11.0 não há caminho antigo: erro dessas rotas é erro de verdade (`ApiError`). Desde a 0.16.0 o item `criarFicha` também vai com id (o do item da fila, e não o da ficha no aparelho, que numa ficha vinda da conta já é o de outra ficha): resposta perdida não duplica a ficha. Escrita nova que entre na fila precisa poder ser repetida.
+- Depois da resposta de um item, a fila confere o que mudou **enquanto ele era enviado** (ficha criada, editada ou excluída nesse meio-tempo entra como item novo, `sendItem` em `local/queue.ts`). Baralho com mais de 1000 fichas vai com as primeiras 1000 no `importDeck` e o resto como `criarFicha`. Ao sair mantendo as cópias (ou com a sessão expirada), os estudos ainda não enviados vão para `offAccountStudies`. Entrar com outra conta sem ter saído da anterior converte as cópias dela em baralhos do aparelho (`leavePreviousAccount`).
 - Esse 200 traz o baralho **como foi salvo na primeira vez**, sem o que mudou depois. Por isso, depois de todo `importDeck`, `reconcileCreated` (`local/queue.ts`) compara o que voltou com o que deveria estar na conta e põe as diferenças (fichas que faltam, fichas excluídas, nome, idioma) no começo da fila. Nunca apaga o baralho da conta para recomeçar: outro aparelho pode já tê-lo estudado.
 - Estudar não conta como edição. Num baralho que veio da conta e está só no aparelho (depois de sair mantendo as cópias), as rodadas ficam em `offAccountStudies` e entram na fila quando ele volta para a conta (`relinkUnchanged`).
 
@@ -181,7 +183,11 @@ scripts/conferir-telas.mjs      # npm run telas: rolagem lateral, texto < 16px e
 - **Senha:** sempre com `PasswordInput`, que tem "Mostrar senha" (o leitor de tela não lê o que foi digitado num campo de senha). Use `autoComplete="current-password"` para entrar e `"new-password"` para criar a conta, para o gerenciador de senhas funcionar. Sem campo "confirmar senha": o "Mostrar senha" cumpre esse papel.
 - **Botão de enviar do login e do cadastro:** `aria-disabled` e uma trava no envio, em vez de `disabled`. Um botão desativado perde o foco, e o leitor de tela ficaria sem posição se der erro.
 - **Avisos do modo sem login:** `LocalNotice` (lista, sem conta) e `SyncStatus` (fila, global) usam texto visível sem foco automático. O único diálogo que abre sozinho é o "Levar para sua conta?", logo depois de entrar. O cartão `InstallCard` aparece na lista depois do primeiro estudo e nunca rouba o foco.
-- **Diálogos:** use sempre o componente `<Dialog>` (elemento nativo `<dialog>` com `showModal`): foco preso, `Esc` e anúncio corretos. Não crie modais com `div role="dialog"`.
+- **Diálogos:** use sempre o componente `<Dialog>` (elemento nativo `<dialog>` com `showModal`): foco preso, `Esc` e anúncio corretos. Não crie modais com `div role="dialog"`. Ação sem volta em andamento usa a prop `locked` (Esc, "Fechar" e o toque no fundo não fecham: "Excluir conta" não pode ser "cancelado" depois de enviado). Se o título muda com o diálogo aberto (pergunta nova, como o baralho repetido em "Levar para sua conta?"), o foco vai para ele.
+- **Troca de página:** todo `<main id="main-content">` tem `tabIndex={-1}`: o Next põe o foco nele ao navegar, e o leitor de tela começa no conteúdo novo. Âncoras (`#importar`, `#como-funciona`) apontam para seções com `tabIndex={-1}`.
+- **Foco depois de excluir:** o botão tocado some junto com o item. Guarde o vizinho antes e mova o foco para ele num efeito (fichas: `focusAfterDelete` em `baralho/page.tsx`; lista de baralhos: `focusAdded`). Sem isso o foco cai no `body` e a pessoa volta ao topo a cada exclusão.
+- **Aviso repetido:** `role="status"` com o mesmo texto de antes não é anunciado. Limpe e escreva no quadro seguinte (`say()` em `baralho/page.tsx`).
+- **Estudo:** as respostas são guardadas no fim da rodada e também ao sair no meio ("Sair do estudo", fechar a aba, Voltar), sem contar duas vezes (`saveAnswers` em `estudar/page.tsx`).
 
 **Rótulos**
 - Quando um botão repete o mesmo texto em vários itens, use `aria-label` que **contenha o texto visível** (WCAG 2.5.3): "Estudar Biologia Celular", "Ver fichas de Biologia Celular", "Excluir ficha 2: Qual organela...".
@@ -360,11 +366,11 @@ export default function ExemploPage() {
 | `Input`, `Textarea` | Campo com `label`, `error` (alerta) e `hint` |
 | `PasswordInput` | `Input` de senha com a caixa "Mostrar senha" |
 | `GoogleButton` | "Entrar com Google" de `/entrar/` e `/cadastro/`. Não aparece sem `NEXT_PUBLIC_GOOGLE_CLIENT_ID` |
-| `Dialog` | Modal nativo com título, conteúdo e `footer` de ações |
+| `Dialog` | Modal nativo com título, conteúdo e `footer` de ações. `locked` trava o fechamento durante uma ação sem volta |
 | `HelpDialog` | Ajuda com todos os assuntos abertos (títulos `h3`); o da tela atual vem primeiro |
 | `Header` | Logo, Ajuda e botão **Menu** (padrão *disclosure*, `<nav>` com lista, sem `role="menu"`) abaixo de `md`; links em linha (Meus baralhos, Perfil ou Entrar) e tema a partir de `md`. Esc fecha o menu e devolve o foco; fecha ao trocar de página e ao tocar fora |
 | `AuthProvider`, `useAuth` | Contexto da sessão: `status`, `user`, `logout()`, `retry()`. Restaura a sessão ao abrir o site |
-| `AuthGate` | No layout: protege as páginas fora de `PUBLIC_PATHS` (skeleton enquanto confere, redireciona para `/entrar/`, erro com "Tentar de novo") |
+| `AuthGate` | No layout: protege as páginas de `PROTECTED_PATHS` (skeleton enquanto confere, redireciona para `/entrar/`, erro com "Tentar de novo") |
 | `Select` | Lista de opções nativa com `label` e `hint`, no visual do `Input` |
 | `Instituicao` | "IFTO, *Campus* Palmas" com o itálico padrão |
 | `SyncStatus` | Aviso global da fila de alterações e mensagens de `announce()` (`role="status"`) |
@@ -409,7 +415,9 @@ export default function ExemploPage() {
 - **TXT:** uma ficha por linha (`pergunta; resposta`, também TAB ou `|`), blocos separados por linha em branco, ou linhas `P:` / `R:`.
 - **CSV:** vírgula ou ponto e vírgula (padrão do Excel em português), com ou sem cabeçalho (`pergunta`/`resposta`, `question`/`answer`, `frente`/`verso`).
 - **JSON:** lista de fichas ou `{ "titulo": "...", "fichas": [...] }`. O arquivo exportado pelo CardVoz leva também o histórico de cada ficha estudada (`acertos`, `erros`, `ultimaResposta`, `acertouUltima`, `proximaRevisao`, `facilidade`; arquivos até a 0.14 trazem `nivelRevisao`, ignorado: o intervalo sai das datas), lido de volta na importação; valores estranhos são ignorados.
-- Limites: 2 MB e 1000 fichas. Exemplos em `public/modelos/`.
+- Limites: 2 MB, 1000 fichas por baralho (o "Exportar todos" pode passar disso no total) e 5000 caracteres por pergunta ou resposta; a mensagem diz qual baralho ou ficha passou. Exemplos em `public/modelos/`.
+- **Codificação:** UTF-8, Windows-1252 ("CSV separado por vírgulas" do Excel em português) e UTF-16 com marca ("Texto Unicode"), detectadas em `decodeText`. O caractere NUL é tirado: o PostgreSQL não o aceita.
+- Só é tratado como JSON o que começa como JSON (`[{`, `["`, `{"`): um TXT pode começar com "[ENEM 2020] ...". No CSV, aspas só abrem no começo do campo; no meio do texto fazem parte dele.
 
 ---
 
@@ -426,7 +434,7 @@ npm run telas         # confere todas as telas no celular (com o site rodando; v
 ```
 
 - Desenvolvimento local: `.env.local` com `NEXT_PUBLIC_API_URL=http://localhost:5000/api` e `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, e a `cardvoz-api` rodando com `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. O endereço `http://localhost:3000/entrar/` precisa estar cadastrado no cliente OAuth do Google.
-- **Antes de concluir uma mudança:** lint, tipos, testes e build passando; `npm run telas` sem problemas (sem rolagem lateral de 320 a 412px, nenhum texto abaixo de 16px, diálogos dentro da tela); tela conferida também à mão no **tema escuro** e com zoom de 200%; navegação por teclado funcionando. Se a mudança cria uma tela ou um diálogo novo, inclua-o em `PAGINAS` ou `DIALOGOS` do script.
+- **Antes de concluir uma mudança:** lint, tipos, testes e build passando; `npm run telas` sem problemas (sem rolagem lateral de 320 a 412px, nenhum texto abaixo de 16px, diálogos dentro da tela; ele falha se nenhum navegador do Playwright estiver instalado, em vez de dizer "tudo certo" sem conferir nada); tela conferida também à mão no **tema escuro** e com zoom de 200%; navegação por teclado funcionando. Se a mudança cria uma tela ou um diálogo novo, inclua-o em `PAGINAS` ou `DIALOGOS` do script.
 - **Testes à mão viram cartões (issues):** o `TESTES-PENDENTES.md` é só a fonte dos cartões, compacto: "## seção", "> antes de testar" (opcional), "### Tnn – título (vX.Y.Z)", "F: o que fazer" e "E: o que deve acontecer", uma linha cada, escritos para quem não é de TI; pergunta é "### Pn – título" e "?: pergunta". Quando o arquivo muda na `main`, a Action "Cartões de teste" (`.github/workflows/testes.yml`) cria um cartão por teste novo, com as caixas "✅ Passou" e "❌ Falhou", e fecha os cartões dos testes que saíram do arquivo. Para ler as respostas: `node .github/scripts/ler-resultados.js`; para tirar os que passaram: `node .github/scripts/apagar-testes.js T03 T05`. Teste novo vai no fim, com número novo (nunca reaproveitado); só apague um teste com "Passou" no cartão.
 - **Commits:** Conventional Commits em português (`feat:`, `fix:`, `refactor:`, `chore:`, `ci:`), **sem atribuição a IA**.
 - **Textos de apoio em toda mudança:** confira e atualize junto o `README.md`, as **perguntas frequentes** (`DUVIDAS` em `src/app/page.tsx`), a **Ajuda** (`HelpDialog`), o `docs/guia-de-uso.md`, este `AGENTS.md` e o `CHANGELOG.md`. Se nenhum precisou mudar, diga isso no PR.

@@ -158,6 +158,10 @@
 }
 
 .inlineLink {
+  // Link de ação no meio da frase: mesma altura de toque dos botões (48px)
+  display: inline-flex;
+  align-items: center;
+  min-height: $touch-sm;
   font-weight: 700;
   color: var(--primary);
   text-decoration: underline;

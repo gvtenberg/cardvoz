@@ -51,7 +51,7 @@ const DUVIDAS = [
   { pergunta: "Funciona com o meu leitor de tela?", resposta: "Sim. Funciona com o TalkBack, no Android, e com o NVDA, no Windows." },
   { pergunta: "Dá para usar no computador?", resposta: "Sim. No computador, dá para estudar só com o teclado, usando Tab e Enter nos botões. Se preferir, ligue na Ajuda os atalhos de uma tecla: a barra de espaço mostra a resposta, a tecla 1 marca “Acertei” e a tecla 2 marca “Errei”." },
   { pergunta: "O CardVoz guarda meus acertos e erros?", resposta: "Sim. A página de cada baralho mostra quantas vezes você acertou e errou. O CardVoz também lembra quando revisar cada ficha: a que você errou volta na hora, e a que acertou volta depois de 1 dia, 3 dias, 8 dias e assim por diante, cada vez mais longe, até 1 ano. A ficha que você já errou volta mais vezes. O botão Revisar agora estuda só as fichas da vez. Sem conta, tudo fica neste aparelho; com conta, também na sua conta." },
-  { pergunta: "Minhas fichas ficam salvas?", resposta: "Sim. Ficam guardados neste aparelho e, se você entrar na sua conta, também na sua conta. Para levar para outro lugar, use Exportar." },
+  { pergunta: "Minhas fichas ficam salvas?", resposta: "Sim. Ficam guardadas neste aparelho e, se você entrar na sua conta, também na sua conta. Para levar para outro lugar, use Exportar." },
 ];
 
 export default function LandingPage() {
@@ -130,7 +130,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className={styles.secao} id="como-funciona" aria-labelledby="como-titulo">
+        {/* tabIndex: o botão "Como funciona" do topo traz o foco (e o leitor de tela) para cá */}
+        <section className={styles.secao} id="como-funciona" tabIndex={-1} aria-labelledby="como-titulo">
           <div className={styles.wrap}>
             <div className={styles.cabeca}>
               <h2 id="como-titulo">Como funciona</h2>

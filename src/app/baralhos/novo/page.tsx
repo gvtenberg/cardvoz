@@ -8,6 +8,7 @@ import { Input, Button, FileImport } from "@/components";
 import { errorMessage } from "@/lib/api";
 import { createDeck, createDecks } from "@/lib/data";
 import type { ImportResult } from "@/lib/importCards";
+import { MAX_DECK_TITLE } from "@/lib/limits";
 import { routes } from "@/lib/routes";
 import styles from "./page.module.scss";
 
@@ -17,7 +18,7 @@ export default function NovoBaralhoPage() {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState("");
   const [imported, setImported] = useState<ImportResult | null>(null);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [status, setStatus] = useState({ message: "", isError: false });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleImport = (result: ImportResult | null) => {
@@ -41,17 +42,25 @@ export default function NovoBaralhoPage() {
       try {
         // Tudo ou nada: se faltar espaço no meio, nenhum fica pela metade
         createDecks(importedDecks);
-        setStatusMessage(`${importedDecks.length} baralhos importados.`);
+        setStatus({ message: `${importedDecks.length} baralhos importados.`, isError: false });
         setTimeout(() => router.push(routes.decks), 800);
       } catch (error) {
         setIsSubmitting(false);
-        setStatusMessage(errorMessage(error, "Não foi possível importar os baralhos. Tente novamente."));
+        setStatus({
+          message: errorMessage(error, "Não foi possível importar os baralhos. Tente novamente."),
+          isError: true,
+        });
       }
       return;
     }
     const title = name.trim();
-    if (!title) {
-      setNameError("Escreva um nome para o baralho.");
+    const nameProblem = !title
+      ? "Escreva um nome para o baralho."
+      : title.length > MAX_DECK_TITLE
+        ? `O nome pode ter no máximo ${MAX_DECK_TITLE} caracteres.`
+        : "";
+    if (nameProblem) {
+      setNameError(nameProblem);
       nameRef.current?.focus();
       return;
     }
@@ -68,18 +77,23 @@ export default function NovoBaralhoPage() {
         questionLang: imported?.questionLang ?? null,
         answerLang: imported?.answerLang ?? null,
       });
-      setStatusMessage(
-        cards.length > 0
-          ? `Baralho criado com ${cards.length} ${cards.length === 1 ? "ficha" : "fichas"}.`
-          : "Baralho criado."
-      );
+      setStatus({
+        message:
+          cards.length > 0
+            ? `Baralho criado com ${cards.length} ${cards.length === 1 ? "ficha" : "fichas"}.`
+            : "Baralho criado.",
+        isError: false,
+      });
 
       setTimeout(() => {
         router.push(routes.deck(created.id));
       }, 800);
     } catch (error) {
       setIsSubmitting(false);
-      setStatusMessage(errorMessage(error, "Não foi possível salvar o baralho. Tente novamente."));
+      setStatus({
+        message: errorMessage(error, "Não foi possível salvar o baralho. Tente novamente."),
+        isError: true,
+      });
     }
   };
 
@@ -93,7 +107,7 @@ export default function NovoBaralhoPage() {
         : "Criar baralho";
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <nav aria-label="Navegação estrutural">
         <Link href={routes.decks} className={styles.backLink}>
           <ArrowLeft aria-hidden="true" />
@@ -103,8 +117,11 @@ export default function NovoBaralhoPage() {
 
       <h1 className={styles.title}>Novo baralho</h1>
 
-      <p role="status" className={statusMessage ? styles.status : "sr-only"}>
-        {statusMessage}
+      <p
+        role="status"
+        className={status.message ? (status.isError ? styles.statusError : styles.status) : "sr-only"}
+      >
+        {status.message}
       </p>
 
       <form onSubmit={handleSubmit} className={styles.form} noValidate>
@@ -127,7 +144,9 @@ export default function NovoBaralhoPage() {
           />
         </div>
 
-        <section id="importar" className={styles.panel} aria-labelledby="importar-titulo">
+        {/* tabIndex: "Importar arquivo" (endereço com #importar) leva o foco para cá,
+            e o leitor de tela não cai no começo da página, igual a "Novo baralho" */}
+        <section id="importar" tabIndex={-1} className={styles.panel} aria-labelledby="importar-titulo">
           <div>
             <h2 id="importar-titulo" className={styles.panelTitle}>
               Importar fichas de um arquivo

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Languages, Play, Plus, RotateCcw, Trash2, Pencil, Upload } from "lucide-react";
@@ -8,6 +8,7 @@ import { Button, Dialog, Input, Select, Skeleton, LoadingStatus, Textarea, useAu
 import { errorMessage, type CardResponse } from "@/lib/api";
 import { announce, deleteCard, deleteDeck, editCard, renameDeck, setDeckLanguages, useDeck } from "@/lib/data";
 import { LANGUAGES, langAttr, languageName } from "@/lib/languages";
+import { MAX_CARD_TEXT, MAX_DECK_TITLE } from "@/lib/limits";
 import { filterCards, resultsText } from "@/lib/searchCards";
 import { downloadJson, exportFileName, toExported } from "@/lib/exportDecks";
 import { requestTransfer } from "@/lib/data/transfer";
@@ -18,6 +19,13 @@ import styles from "./page.module.scss";
 /** Começo da pergunta para o nome dos botões: diz a qual ficha cada um se refere */
 function shortQuestion(text: string): string {
   return text.length > 50 ? `${text.slice(0, 47).trimEnd()}...` : text;
+}
+
+/** Problema da pergunta ou da resposta (vazia ou maior que o limite da API); "" = nenhum */
+function textError(text: string, field: "pergunta" | "resposta"): string {
+  if (!text) return `Escreva a ${field}.`;
+  if (text.length > MAX_CARD_TEXT) return `A ${field} pode ter no máximo ${MAX_CARD_TEXT} caracteres.`;
+  return "";
 }
 
 function BackLink() {
@@ -33,7 +41,7 @@ function BackLink() {
 
 function DeckLoading() {
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <BackLink />
       <LoadingStatus>Carregando baralho...</LoadingStatus>
 
@@ -76,7 +84,13 @@ function DeckDetailContent() {
 
   // Lido do aparelho e atualizado sozinho quando o baralho muda
   const { deck, loading, error: loadError } = useDeck(deckIdOrSlug);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [status, setStatus] = useState({ message: "", isError: false });
+  // Limpa e escreve no quadro seguinte: com o mesmo texto de antes ("Ficha 3 excluída"
+  // duas vezes seguidas), o leitor de tela anuncia de novo
+  const say = (message: string, isError = false) => {
+    setStatus({ message: "", isError });
+    requestAnimationFrame(() => setStatus({ message, isError }));
+  };
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
 
   const renameRef = useRef<HTMLInputElement>(null);
@@ -94,7 +108,22 @@ function DeckDetailContent() {
   // Falha ao gravar (ex.: espaço do aparelho cheio): não é erro de um campo
   const [cardFormError, setCardFormError] = useState("");
 
-  const [deletingCard, setDeletingCard] = useState<{ card: CardResponse; index: number } | null>(null);
+  // next: ficha vizinha, que recebe o foco depois da exclusão
+  const [deletingCard, setDeletingCard] = useState<{
+    card: CardResponse;
+    index: number;
+    next: string | null;
+  } | null>(null);
+  // O botão "Excluir" some junto com a ficha: o foco vai para o "Editar" da ficha
+  // vizinha ou, se não sobrou nenhuma, para o título "Fichas"
+  const focusAfterDelete = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusAfterDelete.current) return;
+    (
+      document.getElementById(focusAfterDelete.current) ?? document.getElementById("cards-list-heading")
+    )?.focus();
+    focusAfterDelete.current = null;
+  }, [deck]);
 
   const [query, setQuery] = useState("");
   const [showLanguageModal, setShowLanguageModal] = useState(false);
@@ -114,11 +143,11 @@ function DeckDetailContent() {
     const toStored = (code: string) => (code === "pt-BR" ? null : code);
     try {
       setDeckLanguages(deck.id, { questionLang: toStored(questionLang), answerLang: toStored(answerLang) });
-      setStatusMessage(
+      say(
         `Idioma de “${deck.title}”: perguntas em ${languageName(questionLang).toLowerCase()}, respostas em ${languageName(answerLang).toLowerCase()}.`
       );
     } catch (err) {
-      setStatusMessage(errorMessage(err, "Não foi possível salvar o idioma. Tente novamente."));
+      say(errorMessage(err, "Não foi possível salvar o idioma. Tente novamente."), true);
     }
     setShowLanguageModal(false);
   };
@@ -133,9 +162,15 @@ function DeckDetailContent() {
       renameRef.current?.focus();
       return;
     }
+    // Sem maxLength no campo: ele cortaria em silêncio o texto colado
+    if (trimmed.length > MAX_DECK_TITLE) {
+      setRenameError(`O nome pode ter no máximo ${MAX_DECK_TITLE} caracteres.`);
+      renameRef.current?.focus();
+      return;
+    }
     try {
       renameDeck(deck.id, trimmed);
-      setStatusMessage(`Baralho renomeado para “${trimmed}”.`);
+      say(`Baralho renomeado para “${trimmed}”.`);
       setShowRenameModal(false);
     } catch (err) {
       setRenameError(errorMessage(err, "Não foi possível renomear o baralho. Tente novamente."));
@@ -153,7 +188,7 @@ function DeckDetailContent() {
       router.push(routes.decks);
     } catch (error) {
       setShowConfirmDelete(false);
-      setStatusMessage(errorMessage(error, "Não foi possível excluir o baralho. Tente novamente."));
+      say(errorMessage(error, "Não foi possível excluir o baralho. Tente novamente."), true);
     }
   };
 
@@ -171,15 +206,17 @@ function DeckDetailContent() {
     if (!editingCard || !deck) return;
     const question = editQuestion.trim();
     const answer = editAnswer.trim();
-    setQuestionError(question ? "" : "Escreva a pergunta.");
-    setAnswerError(answer ? "" : "Escreva a resposta.");
+    const questionProblem = textError(question, "pergunta");
+    const answerProblem = textError(answer, "resposta");
+    setQuestionError(questionProblem);
+    setAnswerError(answerProblem);
     // O foco vai para o primeiro campo com problema
-    if (!question) return questionRef.current?.focus();
-    if (!answer) return answerRef.current?.focus();
+    if (questionProblem) return questionRef.current?.focus();
+    if (answerProblem) return answerRef.current?.focus();
 
     try {
       editCard(deck.id, editingCard.card.id, { question, answer });
-      setStatusMessage(`Ficha ${editingCard.index + 1} de “${deck.title}” atualizada.`);
+      say(`Ficha ${editingCard.index + 1} de “${deck.title}” atualizada.`);
       setEditingCard(null);
     } catch (err) {
       setCardFormError(errorMessage(err, "Não foi possível salvar a ficha. Tente novamente."));
@@ -190,20 +227,23 @@ function DeckDetailContent() {
     if (!deletingCard || !deck) return;
     try {
       deleteCard(deck.id, deletingCard.card.id);
-      setStatusMessage(`Ficha ${deletingCard.index + 1} excluída de “${deck.title}”.`);
+      focusAfterDelete.current = deletingCard.next ? `editar-${deletingCard.next}` : "cards-list-heading";
+      say(`Ficha ${deletingCard.index + 1} excluída de “${deck.title}”.`);
     } catch (err) {
-      setStatusMessage(errorMessage(err, "Não foi possível excluir a ficha. Tente novamente."));
+      say(errorMessage(err, "Não foi possível excluir a ficha. Tente novamente."), true);
     }
     setDeletingCard(null);
   };
 
   if (loading) {
-    return <DeckLoading />;
+    // Chamado como função (não tem hooks): o <main> do carregamento e o da página pronta
+    // são o mesmo elemento, e o foco que o Next põe nele ao chegar não se perde
+    return DeckLoading();
   }
 
   if (loadError) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink />
         <div className={styles.emptyState}>
           <h1 className={styles.emptyTitle}>O baralho não carregou</h1>
@@ -220,7 +260,7 @@ function DeckDetailContent() {
 
   if (!deck) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <BackLink />
         <div className={styles.emptyState}>
           <h1 className={styles.emptyTitle}>Baralho não encontrado</h1>
@@ -243,13 +283,17 @@ function DeckDetailContent() {
   // Mantém o número original da ficha mesmo filtrando
   const visibleCards = filterCards(
     cardList.map((card, index) => ({ card, index, question: card.question, answer: card.answer })),
-    query
+    // Com uma ficha só o campo de busca some: a busca antiga não pode continuar escondendo a ficha
+    cardList.length > 1 ? query : ""
   );
 
   return (
-    <main id="main-content" className={styles.main}>
-      <p role="status" className={statusMessage ? styles.status : "sr-only"}>
-        {statusMessage}
+    <main id="main-content" tabIndex={-1} className={styles.main}>
+      <p
+        role="status"
+        className={status.message ? (status.isError ? styles.statusError : styles.status) : "sr-only"}
+      >
+        {status.message}
       </p>
 
       <BackLink />
@@ -298,7 +342,7 @@ function DeckDetailContent() {
 
       <section aria-labelledby="cards-list-heading" className={styles.cardsSection}>
         {/* A quantidade vem antes da lista: dá para decidir se percorre ou pula */}
-        <h2 id="cards-list-heading" className={styles.sectionTitle}>
+        <h2 id="cards-list-heading" tabIndex={-1} className={styles.sectionTitle}>
           Fichas ({cardList.length})
         </h2>
 
@@ -329,7 +373,7 @@ function DeckDetailContent() {
           </div>
         ) : (
           <ol className={styles.cardsList}>
-            {visibleCards.map(({ card, index }) => (
+            {visibleCards.map(({ card, index }, position) => (
               <li key={card.id || index} className={styles.cardItem}>
                 <span className={styles.cardNumber} aria-hidden="true">
                   {index + 1}
@@ -351,6 +395,7 @@ function DeckDetailContent() {
                   </p>
                   <div className={styles.cardActions}>
                     <Button
+                      id={`editar-${card.id}`}
                       variant="secondary"
                       size="sm"
                       onClick={() => openEditCardModal(card, index)}
@@ -363,7 +408,13 @@ function DeckDetailContent() {
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={() => setDeletingCard({ card, index })}
+                      onClick={() =>
+                        setDeletingCard({
+                          card,
+                          index,
+                          next: (visibleCards[position + 1] ?? visibleCards[position - 1])?.card.id ?? null,
+                        })
+                      }
                       aria-label={`Excluir ficha ${index + 1}: ${shortQuestion(card.question)}`}
                     >
                       <Trash2 aria-hidden="true" />
@@ -407,7 +458,7 @@ function DeckDetailContent() {
             onClick={() => {
               const fileName = exportFileName(deck.title, new Date());
               downloadJson(fileName, toExported(deck));
-              setStatusMessage(`Arquivo “${fileName}” baixado.`);
+              say(`Arquivo “${fileName}” baixado.`);
             }}
             aria-label={`Exportar baralho ${deck.title}`}
           >
@@ -483,7 +534,6 @@ function DeckDetailContent() {
               setRenameTitle(e.target.value);
               if (renameError) setRenameError("");
             }}
-            maxLength={200}
             autoComplete="off"
           />
         </form>
@@ -505,7 +555,9 @@ function DeckDetailContent() {
         }
       >
         <form id="form-editar-ficha" onSubmit={handleSaveCard} className={styles.editForm} noValidate>
+          {/* lang: leitor de tela, teclado e corretor no idioma do baralho */}
           <Textarea
+            lang={langAttr(deck.questionLang)}
             ref={questionRef}
             id="edit-card-question"
             label="Pergunta"
@@ -518,6 +570,7 @@ function DeckDetailContent() {
             }}
           />
           <Textarea
+            lang={langAttr(deck.answerLang)}
             ref={answerRef}
             id="edit-card-answer"
             label="Resposta"
@@ -553,7 +606,7 @@ function DeckDetailContent() {
         }
       >
         <p>
-          A ficha <strong>“{deletingCard?.card.question}”</strong> será apagada. Não dá
+          A ficha <strong lang={langAttr(deck.questionLang)}>“{deletingCard?.card.question}”</strong> será apagada. Não dá
           para desfazer.
         </p>
       </Dialog>

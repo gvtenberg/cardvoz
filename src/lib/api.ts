@@ -167,6 +167,8 @@ export async function getCards(deckId: string): Promise<CardResponse[]> {
 
 /** Os acertos e erros só vão ao levar para a conta uma ficha estudada sem login. */
 export async function createCard(data: {
+  /** Gerado no aparelho: o mesmo pedido repetido devolve a ficha já criada, sem duplicar */
+  id?: string;
   deckId: string;
   question: string;
   answer: string;

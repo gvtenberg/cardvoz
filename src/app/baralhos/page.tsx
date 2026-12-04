@@ -79,7 +79,10 @@ export default function HomePage() {
     });
     const fileName = exportFileName(null, new Date());
     downloadJson(fileName, all);
-    setStatus({ message: `Arquivo “${fileName}” baixado.`, isError: false });
+    // Limpa e escreve no quadro seguinte: exportar duas vezes dá o mesmo texto, e sem
+    // isso o leitor de tela não anuncia a segunda
+    setStatus({ message: "", isError: false });
+    requestAnimationFrame(() => setStatus({ message: `Arquivo “${fileName}” baixado.`, isError: false }));
   };
 
   const totalCards = decks?.reduce((acc, d) => acc + (d.cardCount || 0), 0) ?? 0;

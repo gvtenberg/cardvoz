@@ -28,8 +28,10 @@ Dica: os campos aceitam o ditado por voz do teclado do celular.
 Se você já tem uma lista de perguntas, em **Importar arquivo** escolha um arquivo:
 
 - **TXT:** uma ficha por linha, com pergunta e resposta separadas por ponto e vírgula. Exemplo: `Capital do Brasil?; Brasília`
-- **CSV:** planilha com as colunas pergunta e resposta.
+- **CSV:** planilha com as colunas pergunta e resposta. No Excel, "Salvar como" CSV funciona, e os acentos chegam certos.
 - **JSON:** o arquivo exportado pelo próprio CardVoz.
+
+Cada baralho pode receber até 1000 fichas por arquivo, e cada pergunta ou resposta, até 5000 caracteres. Se passar, o CardVoz diz qual baralho ou ficha passou do limite.
 
 Antes do botão **Escolher arquivo** fica **Como montar o arquivo**: ao abrir, ele explica o formato e traz os botões para baixar um exemplo em TXT, CSV ou JSON. Os mesmos exemplos estão na Ajuda e em `public/modelos/` neste repositório.
 
@@ -38,7 +40,8 @@ Antes do botão **Escolher arquivo** fica **Como montar o arquivo**: ao abrir, e
 1. Na página do baralho, toque em **Estudar**. O leitor de tela lê a primeira pergunta sozinho.
 2. Pense na resposta e toque em **Ver resposta** para conferir.
 3. Toque em **Acertei** ou **Errei**. O botão **Acertei** fica sempre no mesmo lugar, à direita, e funciona mesmo sem abrir a resposta.
-4. No fim, o CardVoz diz quantas você acertou. Se errou alguma, toque em **Revisar agora** para estudar de novo só as fichas da vez; **Estudar todas de novo** repete o baralho inteiro.
+4. Para parar antes do fim, toque em **Sair do estudo**: as respostas que você já deu ficam guardadas.
+5. No fim, o CardVoz diz quantas você acertou. Se errou alguma, toque em **Revisar agora** para estudar de novo só as fichas da vez; **Estudar todas de novo** repete o baralho inteiro.
 
 ### Acertos, erros e revisão
 

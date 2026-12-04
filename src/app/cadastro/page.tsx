@@ -16,6 +16,7 @@ import { ApiError, errorMessage, wakeApi } from "@/lib/http";
 import { register } from "@/lib/auth/session";
 import { isGoogleConfigured } from "@/lib/auth/google";
 import { routes, safeRedirect } from "@/lib/routes";
+import { announce } from "@/lib/data";
 import { markOfferTransfer, takeOfferTransfer } from "@/lib/data/transfer";
 import styles from "./page.module.scss";
 
@@ -28,7 +29,7 @@ type Field = "name" | "email" | "password";
 
 function CadastroLoading({ message }: { message: string }) {
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <LoadingStatus>{message}</LoadingStatus>
       <div className={styles.skeleton} aria-hidden="true">
         <Skeleton width="50%" height="2.5rem" />
@@ -119,6 +120,9 @@ function CadastroContent() {
       // Ao dar certo, o AuthProvider fica logado e o efeito acima segue para "voltar"
       markOfferTransfer();
       await register({ name: typedName, email: typedEmail, password });
+      // Aviso global: continua na tela (e é lido) depois de a página trocar
+      // Sem prometer o e-mail de confirmação: a API cria a conta mesmo se o envio falhar
+      announce("Conta criada. Você já entrou na sua conta.");
     } catch (err) {
       takeOfferTransfer();
       setSubmitting(false);
@@ -149,7 +153,7 @@ function CadastroContent() {
   }
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <div>
         <h1 className={styles.title}>Criar conta</h1>
         <p className={styles.lead}>

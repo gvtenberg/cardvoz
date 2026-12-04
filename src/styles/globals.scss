@@ -152,6 +152,26 @@ svg {
   outline: none;
 }
 
+// O <main> recebe o foco ao trocar de página, para o leitor de tela começar no
+// conteúdo novo.
+main[tabindex="-1"] {
+  // Sem esta folga, o Chrome rola a página até o topo do <main> focado (quando ele é
+  // mais alto que a tela), e o começo do conteúdo e o aviso global ficam atrás do
+  // cabeçalho fixo. Com ela, o foco não rola nada
+  scroll-margin-top: 100vh;
+
+  // Um anel em volta da página inteira não orienta ninguém
+  &:focus {
+    outline: none;
+  }
+}
+
+// Seções que recebem o foco por um endereço com # (#importar, #como-funciona): param
+// logo abaixo do cabeçalho fixo, e não atrás dele
+section[tabindex="-1"] {
+  scroll-margin-top: 5.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

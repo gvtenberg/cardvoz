@@ -41,23 +41,11 @@ export const routes = {
 };
 
 /**
- * Páginas que abrem sem login. As demais mandam para /entrar/. Baralhos e
- * estudo funcionam sem conta, com tudo guardado no aparelho.
+ * Páginas que pedem login (o AuthGate manda para /entrar/). Página nova que pede login
+ * entra aqui. Todo o resto abre sem conta: baralhos e estudo guardam tudo no aparelho,
+ * e o endereço que não existe mostra a "Página não encontrada" em vez de pedir login.
  */
-export const PUBLIC_PATHS = [
-  routes.home,
-  routes.login,
-  routes.register,
-  routes.forgotPassword,
-  routes.resetPassword,
-  routes.confirmEmail,
-  routes.privacy,
-  routes.decks,
-  routes.newDeck,
-  "/baralho/",
-  "/baralho/adicionar/",
-  "/estudar/",
-];
+export const PROTECTED_PATHS = [routes.profile];
 
 /** Compara caminhos ignorando a barra final ("/entrar" e "/entrar/"). */
 export function samePath(a: string, b: string): boolean {

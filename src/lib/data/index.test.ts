@@ -26,7 +26,10 @@ import { enqueue, readQueue } from "@/lib/local/queue";
 import {
   createDeck,
   editCard,
+  fetchDeckFromAccount,
+  findDeck,
   listDecks,
+  renameDeck,
   saveStudyResult,
   setActiveAccount,
   setOnline,
@@ -343,4 +346,112 @@ describe("idioma das fichas na camada de dados", () => {
     expect(findLocalDeck("r1")).toMatchObject({ questionLang: null, answerLang: "en" });
   });
 
+});
+
+describe("camada de dados: correções da auditoria", () => {
+  it("atualizar a cópia mantém os ids antigos das fichas: a rodada aberta antes da troca é guardada", async () => {
+    saveAccount(USER);
+    setActiveAccount(USER);
+    // A fila acabou de trocar o id da ficha e guardou o antigo
+    const copy = fromApiDeck(remote("r1", "t1"), USER.id);
+    copy.cards[0] = { ...copy.cards[0], aliases: ["antigo"] };
+    saveLocalDeck(copy);
+    changes([remote("r1", "t2")]);
+    setOnline(true);
+    await syncAccount();
+    setOnline(false);
+
+    // A tela de estudo foi aberta antes da troca e responde com o id antigo
+    saveStudyResult("r1", { startedAt: "a", answers: [{ cardId: "antigo", wasCorrect: true, answeredAt: "b" }] });
+
+    expect(findLocalDeck("r1")?.cards[0].correctCount).toBe(1);
+    expect(readQueue(USER.id)).toMatchObject([{ type: "estudo", answers: [{ cardId: "r1-c0" }] }]);
+  });
+
+  it("a sincronização seguinte pede só o que mudou depois da anterior", async () => {
+    saveAccount(USER);
+    setActiveAccount(USER);
+    changes([]);
+    setOnline(true);
+
+    await syncAccount();
+    await syncAccount();
+
+    expect(vi.mocked(api.getDeckChanges).mock.calls.map((c) => c[0])).toEqual([null, "agora"]);
+  });
+
+  it("baralho da conta que falta no aparelho e não veio nas mudanças é buscado", async () => {
+    // "Manter os dois" num dia seguinte ao login: o original da conta estava segurado
+    // pelo baralho do aparelho e não mudou desde a última sincronização
+    saveAccount({ ...USER, lastSync: "ontem" });
+    setActiveAccount({ ...USER, lastSync: "ontem" });
+    saveLocalDeck(fromApiDeck(remote("r2", "t1"), USER.id));
+    changes([], ["r1", "r2"]);
+    vi.mocked(api.getDeck).mockResolvedValueOnce(remote("r1", "t1"));
+
+    setOnline(true);
+    await syncAccount();
+
+    expect(vi.mocked(api.getDeck).mock.calls).toEqual([["r1"]]);
+    expect(findLocalDeck("r1")?.kind).toBe("conta");
+  });
+
+  it("espaço cheio ao pôr o baralho novo na fila desfaz o baralho", async () => {
+    const storage = await import("@/lib/local/storage");
+    setActiveAccount(USER);
+    const real = localStorage.setItem.bind(localStorage);
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((k, v) => {
+      if (k === "cardvoz.fila.v1") throw new DOMException("cheio", "QuotaExceededError");
+      real(k, v);
+    });
+
+    expect(() => createDeck({ title: "Bio" })).toThrow(storage.StorageFullError);
+    spy.mockRestore();
+
+    expect(listDecks()).toEqual([]);
+  });
+
+  it("alteração feita enquanto as cópias eram atualizadas vai na mesma sincronização", async () => {
+    saveAccount(USER);
+    setActiveAccount(USER);
+    saveLocalDeck(fromApiDeck(remote("r1", "t1"), USER.id));
+    let release: (v: unknown) => void = () => {};
+    vi.mocked(api.getDeckChanges)
+      .mockReturnValueOnce(new Promise((r) => (release = r)) as never)
+      .mockResolvedValueOnce({ decks: [remote("r1", "t3", 2)], allIds: ["r1"], serverTime: "depois" });
+
+    setOnline(true);
+    const sync = syncAccount();
+    await vi.waitFor(() => expect(api.getDeckChanges).toHaveBeenCalled());
+    // A fila já foi enviada; a pessoa renomeia enquanto a API ainda responde
+    renameDeck("r1", "Novo nome");
+    // Em outro aparelho o baralho ganhou uma ficha: a cópia não é trocada agora (há
+    // alteração na fila), então o "since" não avança e ela volta na próxima consulta
+    release({ decks: [remote("r1", "t2", 2)], allIds: ["r1"], serverTime: "agora" });
+    await sync;
+
+    expect(api.updateDeck).toHaveBeenCalledWith("r1", { title: "Novo nome" });
+    expect(readQueue(USER.id)).toHaveLength(0);
+    expect(vi.mocked(api.getDeckChanges).mock.calls.map((c) => c[0])).toEqual([null, null]);
+    expect(findLocalDeck("r1")?.cards).toHaveLength(2);
+    expect(getSavedAccount()?.lastSync).toBe("depois");
+  });
+
+  it("o slug antigo da conta continua abrindo o baralho guardado no aparelho", async () => {
+    saveAccount(USER);
+    setActiveAccount(USER);
+    changes([{ ...remote("r1", "t1"), slug: "biologia-celular" }]);
+    setOnline(true);
+    await syncAccount();
+
+    expect(findDeck("biologia-celular")?.id).toBe("r1");
+
+    // Cópia guardada antes desta versão (sem o slug): ao ser aberta pelo slug, passa a
+    // responder por ele. Antes, a página virava "não encontrado" na mudança seguinte
+    saveLocalDeck(fromApiDeck(remote("r2", "t1"), USER.id));
+    vi.mocked(api.getDeck).mockResolvedValueOnce({ ...remote("r2", "t1"), slug: "quimica" });
+
+    expect((await fetchDeckFromAccount("quimica"))?.id).toBe("r2");
+    expect(findDeck("quimica")?.id).toBe("r2");
+  });
 });

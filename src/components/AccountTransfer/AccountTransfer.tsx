@@ -42,6 +42,25 @@ export function AccountTransfer() {
   const choiceRef = useRef<((choice: Choice | null) => void) | null>(null);
   const cancelledRef = useRef(false);
   const busyRef = useRef(false);
+  const progressRef = useRef<HTMLParagraphElement>(null);
+
+  // O botão tocado some quando a fase muda. No envio, o foco vai para o texto do
+  // andamento (o leitor de tela lê "Conferindo..."); na pergunta do repetido, o Dialog
+  // foca o título novo. Ao fechar, se o botão que abriu o diálogo não existe mais
+  // ("Levar para a conta" depois do envio, a tela Entrar), vai para o começo do conteúdo
+  const lastPhase = useRef(phase.name);
+  useEffect(() => {
+    const before = lastPhase.current;
+    lastPhase.current = phase.name;
+    if (phase.name === "levando") {
+      progressRef.current?.focus();
+    } else if (phase.name === "fechado" && before !== "fechado") {
+      const active = document.activeElement;
+      if (!active || active === document.body || active.closest("dialog")) {
+        document.getElementById("main-content")?.focus();
+      }
+    }
+  }, [phase.name]);
 
   // Ao entrar: religa os que voltaram sem mudanças e pergunta pelo resto
   useEffect(() => {
@@ -161,7 +180,7 @@ export function AccountTransfer() {
     );
   } else if (phase.name === "levando") {
     body = (
-      <p role="status" className={styles.progress}>
+      <p ref={progressRef} role="status" tabIndex={-1} className={styles.progress}>
         {phase.index === 0
           ? "Conferindo os baralhos da sua conta..."
           : `Levando ${phase.index} de ${decksText(phase.total)}...`}

@@ -189,6 +189,12 @@ describe("revisão espaçada no estilo do Anki", () => {
     expect(interval(answer(card("a", leitner), true, at(7)))).toBe(18);
   });
 
+  it("ficha com acerto e sem data de revisão vence 1 dia depois da última resposta", () => {
+    // Mesmo caso de CardTests.cs: 10 dias depois são 9 de atraso, (2 × 1 + 9) × 2,5 ÷ 2 = 13,75 → 14
+    const c = answer(card("a", { correctCount: 1, lastAnsweredAt: T0, lastWasCorrect: true }), true, addDays(T0, 10));
+    expect(interval(c)).toBe(14);
+  });
+
   it("valores estragados no aparelho não quebram a conta", () => {
     const broken = card("a", { lastAnsweredAt: T0, lastWasCorrect: true, reviewEase: 50, nextReviewAt: "x" });
     expect(reviewState(broken)).toMatchObject({ intervalDays: 1, ease: 1300 });

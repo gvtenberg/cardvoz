@@ -58,11 +58,11 @@ export default function RedefinirSenhaPage() {
     }
   };
 
-  if (code === null) return <main id="main-content" className={styles.main} />;
+  if (code === null) return <main id="main-content" tabIndex={-1} className={styles.main} />;
 
   if (done) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <h1 ref={doneRef} tabIndex={-1} className={styles.title}>
           Senha nova criada
         </h1>
@@ -79,7 +79,7 @@ export default function RedefinirSenhaPage() {
 
   if (!code) {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <h1 className={styles.title}>Link incompleto</h1>
         <p className={styles.lead}>
           Abra o link do e-mail inteiro, sem cortar o final. Se não funcionar, peça um link
@@ -93,7 +93,7 @@ export default function RedefinirSenhaPage() {
   }
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <div>
         <h1 className={styles.title}>Criar uma nova senha</h1>
         <p className={styles.lead}>Use pelo menos 8 caracteres.</p>

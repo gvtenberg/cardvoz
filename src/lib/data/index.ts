@@ -200,17 +200,26 @@ export function createDeck(data: {
     kind: "conta",
     account: { userId: account.id, remoteId: "", remoteUpdatedAt: null },
   };
-  saveLocalDeck(copy);
-  enqueue(account.id, {
-    type: "criarBaralho",
-    deckId: copy.id,
-    title: copy.title,
-    category: copy.category,
-    // Só o histórico importado do arquivo: estudos depois da criação vão como item próprio
-    cards: copy.cards.map((c) => ({ localId: c.id, question: c.question, answer: c.answer, ...statsPayload(c) })),
-    questionLang: copy.questionLang ?? null,
-    answerLang: copy.answerLang ?? null,
-  });
+  try {
+    saveLocalDeck(copy);
+    enqueue(account.id, {
+      type: "criarBaralho",
+      deckId: copy.id,
+      title: copy.title,
+      category: copy.category,
+      // Só o histórico importado do arquivo: estudos depois da criação vão como item próprio
+      cards: copy.cards.map((c) => ({ localId: c.id, question: c.question, answer: c.answer, ...statsPayload(c) })),
+      questionLang: copy.questionLang ?? null,
+      answerLang: copy.answerLang ?? null,
+    });
+  } catch (error) {
+    // Espaço cheio no meio: sem o item na fila, o baralho ficaria na lista sem nunca ir
+    // para a conta. Desfaz, para tentar de novo não duplicar
+    try {
+      removeLocalDeck(deck.id);
+    } catch {}
+    throw error;
+  }
   kick();
   return toDeckResponse(copy);
 }
@@ -371,15 +380,23 @@ export interface SyncResult {
 
 let currentSync: Promise<SyncResult> | null = null;
 
-/** Guarda a versão da conta sem perder os endereços antigos do baralho. */
+/** Guarda a versão da conta sem perder os endereços antigos do baralho nem os ids antigos das fichas. */
 function storeCopy(remote: DeckDetailResponse, userId: string) {
   const existing = findLocalDeck(remote.id);
   // Só herda os endereços antigos do próprio baralho (não de outro que use este id como antigo)
   const same = existing?.id === remote.id ? existing : null;
+  const copy = fromApiDeck(remote, userId);
+  // Uma rodada de estudo aberta antes de a fila trocar os ids das fichas ainda responde
+  // com os antigos: sem eles, o resultado da rodada inteira não acharia ficha nenhuma
+  const cardAliases = new Map(same?.cards.map((c) => [c.id, c.aliases]));
+  // O slug também é endereço antigo: até a 0.4 os links usavam o slug da conta
+  const aliases = same?.aliases ?? [];
+  const slug = remote.slug && remote.slug !== remote.id && !aliases.includes(remote.slug) ? [remote.slug] : [];
   // Idioma da conta: campo ausente = português
   saveLocalDeck({
-    ...fromApiDeck(remote, userId),
-    aliases: same?.aliases ?? [],
+    ...copy,
+    aliases: [...aliases, ...slug],
+    cards: copy.cards.map((c) => (cardAliases.get(c.id) ? { ...c, aliases: cardAliases.get(c.id) } : c)),
     questionLang: remote.questionLanguage ?? null,
     answerLang: remote.answerLanguage ?? null,
   });
@@ -414,26 +431,53 @@ async function refreshCopies(account: SavedAccount, gen: number) {
   if (!Array.isArray(changes?.decks) || !Array.isArray(changes.allIds) || typeof changes.serverTime !== "string") {
     throw new Error("Resposta inesperada de /decks/changes.");
   }
+  let skipped = false;
   for (const remote of changes.decks) {
-    if (!held.has(remote.id) && !hasPendingFor(account.id, remote.id)) storeCopy(remote, account.id);
+    if (held.has(remote.id)) continue;
+    if (hasPendingFor(account.id, remote.id)) skipped = true;
+    else storeCopy(remote, account.id);
   }
   removeVanished(account.id, new Set(changes.allIds));
-  saveAccount({ ...account, lastSync: changes.serverTime });
+  // Baralho que estava segurado pelo aparelho numa sincronização anterior não volta em
+  // "decks" depois que o "since" avança: busca os que estão na conta e faltam aqui
+  for (const id of changes.allIds) {
+    if (held.has(id) || findLocalDeck(id) || hasPendingFor(account.id, id)) continue;
+    const remote = await api.getDeck(id);
+    if (gen !== generation) return;
+    if (remote && !findLocalDeck(id) && !hasPendingFor(account.id, id)) storeCopy(remote, account.id);
+  }
+  // Cópia pulada por ter alteração na fila: o "since" não avança, para ela voltar na próxima
+  if (skipped) return;
+  const synced = { ...account, lastSync: changes.serverTime };
+  saveAccount(synced);
+  // A conta em memória também: sem isso, cada sincronização desta página pediria de
+  // novo tudo o que mudou desde que ela abriu
+  activeAccount = synced;
 }
 
 async function runSync(account: SavedAccount): Promise<SyncResult> {
   const gen = generation;
   running = true;
-  message = "";
+  // O aviso avulso não é apagado aqui: o SyncStatus já o esconde depois de um tempo.
+  // Apagando, "Você entrou na sua conta." sumia antes de ser lido, porque a
+  // sincronização começa logo depois do login
   emit();
   const result: SyncResult = { failures: [], offline: false };
   try {
-    const queued = await processQueue(account.id, api);
-    result.failures = queued.failures;
-    result.offline = queued.stoppedOffline;
-    if (queued.sent > 0 && pendingCount(account.id) === 0) lastSentAt = Date.now();
-    if (!queued.stoppedOffline && !queued.stoppedSession && gen === generation) {
-      await refreshCopies(account, gen);
+    // Repete se entrou alteração na fila enquanto as cópias eram atualizadas: sem isso,
+    // ela ficaria parada até a próxima mudança. Com teto de voltas: se algo impedir a
+    // fila de esvaziar, não fica chamando a API sem parar
+    for (let round = 0, again = true; again && round < 5; round++) {
+      again = false;
+      const queued = await processQueue(account.id, api);
+      result.failures.push(...queued.failures);
+      result.offline = queued.stoppedOffline;
+      if (queued.sent > 0 && pendingCount(account.id) === 0) lastSentAt = Date.now();
+      if (!queued.stoppedOffline && !queued.stoppedSession && gen === generation) {
+        // A conta em memória traz o "since" que a volta anterior acabou de gravar
+        await refreshCopies(getActiveAccount() ?? account, gen);
+        again = gen === generation && pendingCount(account.id) > 0;
+      }
     }
   } catch (error) {
     if (error instanceof ApiError && error.status === 0) result.offline = true;
@@ -465,7 +509,13 @@ export async function fetchDeckFromAccount(idOrSlug: string): Promise<DeckDetail
   if (!account || connection !== "online") return null;
   const remote = await api.getDeck(idOrSlug);
   if (!remote) return null;
-  if (!findLocalDeck(remote.id)) storeCopy(remote, account.id);
+  const local = findLocalDeck(remote.id);
+  if (!local) storeCopy(remote, account.id);
+  // Cópia guardada antes de o slug virar endereço antigo: passa a abrir por ele, senão
+  // a página aberta pelo slug viraria "não encontrado" na primeira mudança do aparelho
+  else if (remote.slug && remote.slug !== remote.id && !local.aliases.includes(remote.slug)) {
+    updateLocalDeck(local.id, (d) => ({ ...d, aliases: [...d.aliases, remote.slug] }));
+  }
   return findDeck(remote.id);
 }
 

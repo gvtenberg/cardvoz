@@ -5,19 +5,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../AuthProvider";
 import { Button } from "../Button";
 import { LoadingStatus, Skeleton } from "../Skeleton";
-import { PUBLIC_PATHS, routes, samePath } from "@/lib/routes";
+import { PROTECTED_PATHS, routes, samePath } from "@/lib/routes";
 import styles from "./AuthGate.module.scss";
 
 /**
- * Protege as páginas que pedem login, num lugar só (página nova já nasce protegida).
- * É só experiência de uso: quem protege os dados de verdade é a API, que não
- * entrega nada sem token.
+ * Protege as páginas que pedem login (PROTECTED_PATHS), num lugar só. É só experiência
+ * de uso: quem protege os dados de verdade é a API, que não entrega nada sem token.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { status, endReason, restoreError, retry } = useAuth();
   const pathname = usePathname() || "/";
   const router = useRouter();
-  const isPublic = PUBLIC_PATHS.some((path) => samePath(path, pathname));
+  const isPublic = !PROTECTED_PATHS.some((path) => samePath(path, pathname));
 
   useEffect(() => {
     if (isPublic || status !== "deslogado") return;
@@ -33,7 +32,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (status === "erro") {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <div className={styles.panel}>
           <h1 className={styles.title}>Não foi possível abrir sua conta</h1>
           <p role="alert" className={styles.text}>
@@ -48,7 +47,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <LoadingStatus>Verificando sua sessão...</LoadingStatus>
       <div className={styles.skeleton} aria-hidden="true">
         <Skeleton width="60%" height="2.5rem" />

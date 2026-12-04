@@ -4,6 +4,45 @@ A versão aparece no rodapé da página inicial e no fim da Ajuda, com o código
 
 O número segue `MAJOR.MINOR.PATCH`. Fica em `0.x` até a validação com a cliente; a `1.0.0` marca o app pronto para as usuárias. Funcionalidade nova sobe o MINOR; só correção sobe o PATCH.
 
+## 0.16.0 — 04/12/2026
+
+Revisão geral: auditoria do site, da API, do banco e do painel, com as correções abaixo. A parte que depende da API pede a `cardvoz-api` da mesma revisão publicada antes (ficha sem duplicar, "Senha incorreta." no campo e sessão que não cai sozinha).
+
+**Estudo**
+
+- **Sair no meio da rodada guarda o que já foi respondido.** Antes, tocar em "Sair", fechar a aba ou usar o Voltar depois de 40 de 50 fichas descartava as 40 respostas, sem aviso.
+- "Sair" virou **"Sair do estudo"** (ouvido sem a tela, parecia "Sair da conta") e "Sessão concluída!" virou **"Rodada concluída!"** ("sessão" é a palavra do login).
+- A resposta recém-revelada não fica mais atrás da barra de botões em fichas longas, e os três números do resumo cabem em telas de 320px.
+
+**Leitor de tela**
+
+- **Cada página tem título próprio** ("Meus baralhos | CardVoz", "Estudar | CardVoz"...), anunciado ao trocar de página, e o foco vai para o conteúdo novo. Antes todas se chamavam igual e a troca era muda.
+- **Depois de excluir uma ficha, o foco vai para a ficha vizinha**, e não para o topo da página.
+- "Levar para sua conta?": a pergunta do baralho repetido recebe o foco e é lida. Escolher um arquivo leva o foco ao resultado. "Importar arquivo" e "Como funciona" levam o foco à seção.
+- Avisos repetidos ("Arquivo baixado", o mesmo e-mail em "Esqueci minha senha") são anunciados de novo. Entrar e criar conta confirmam: "Você entrou na sua conta.".
+- Em Adicionar fichas, o erro aparece no campo certo ("Escreva a resposta.") e leva o foco até ele. Texto de ficha em outro idioma é lido no idioma certo também nos diálogos de editar e excluir.
+
+**Arquivos**
+
+- **Arquivos do Excel em português chegam com os acentos certos** ("CSV separado por vírgulas" e "Texto Unicode"). Antes, "Mitocôndria" virava "Mitoc�ndria".
+- O arquivo de **"Exportar todos" volta a ser importado** com mais de 1000 fichas no total: o limite é por baralho.
+- Arquivo de texto que começa com "[" ou "{" não é mais confundido com JSON, e aspas no meio do texto de um CSV ficam na ficha.
+- Pergunta ou resposta com mais de 5000 caracteres e nome de baralho com mais de 200 são recusados na hora, dizendo qual ficha. Antes, a ficha era salva no aparelho e a conta a recusava depois, com um aviso que não dizia o motivo.
+
+**Conta e sincronização**
+
+- Mexer num baralho **enquanto ele era enviado** para a conta não perde mais a mudança (ficha nova sumia, ficha excluída voltava).
+- Estudar um baralho logo depois de importar fichas não perde mais a rodada inteira, e um estudo que ainda não tinha sido enviado não se perde ao sair da conta mantendo os baralhos.
+- Baralho com mais de 1000 fichas pode ser levado para a conta. "Ficar com o da conta" não apaga mais o baralho do aparelho se a conta já não o tiver.
+- Voltar para o CardVoz (trocar de aba ou reabrir o app) envia o que ficou pendente. Entrar com outra conta no mesmo aparelho não mistura mais os baralhos das duas.
+- **Excluir conta:** "Senha incorreta." aparece no campo, e "Cancelar" não fecha mais o diálogo com a exclusão já em andamento. "Entrar com Google" não fica travado ao voltar do Google com o botão Voltar.
+- Link antigo de baralho (com o nome no endereço) continua abrindo.
+
+**Outros**
+
+- **Endereço que não existe** mostra "Página não encontrada", em português, sem pedir login.
+- O `npm run telas` confere também a Ajuda, o menu, a resposta revelada, o resumo da rodada e o Perfil com sessão, e falha quando nenhum navegador está instalado (antes dizia "tudo certo" sem conferir nada).
+
 ## 0.15.0 — 16/11/2026
 
 - **Revisão espaçada no estilo do Anki:** cada ficha passa a ter o próprio ritmo, em vez dos seis intervalos fixos de antes. Acertou uma ficha nova ou que tinha errado: ela volta em 1 dia. Acertou na data: o intervalo é multiplicado pela facilidade da ficha (3 dias, 8, 20, 50, 125... até 1 ano). Errou: ela volta na hora e passa a crescer mais devagar, então a ficha difícil volta mais vezes. Os botões continuam os mesmos, "Acertei" e "Errei".

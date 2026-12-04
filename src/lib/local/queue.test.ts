@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type DeckDetailResponse } from "@/lib/api";
-import { findLocalDeck, saveLocalDeck, type LocalDeck } from "./decks";
+import { ApiError, type CardResponse, type DeckDetailResponse } from "@/lib/api";
+import { MAX_CARDS_PER_IMPORT } from "@/lib/limits";
+import { findLocalDeck, removeLocalDeck, saveLocalDeck, updateLocalDeck, type LocalDeck } from "./decks";
 import {
+  clearQueue,
   enqueue,
   hasPendingFor,
   pendingCount,
@@ -322,5 +324,172 @@ describe("fila: baralho devolvido sem as mudanças feitas depois", () => {
     expect(api.completeStudySession.mock.calls[0][0].answers).toEqual([
       { cardId: "c2", wasCorrect: false, answeredAt: "b" },
     ]);
+  });
+});
+
+/** Pedido que só termina quando o teste mandar (API dormindo, internet lenta). */
+function slow<T>() {
+  let answer: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => (answer = resolve));
+  return { promise, answer };
+}
+
+const sentCard = (id: string, question: string): CardResponse => ({
+  id, deckId: "d1", question, answer: "r", displayOrder: 1, createdAt: "x",
+});
+
+describe("fila: mudança durante o envio", () => {
+  it("ficha criada enquanto o baralho era enviado vai para a conta em seguida", async () => {
+    contaDeck("l1", [{ id: "c1", question: "q0" }, { id: "c2", question: "nova" }]);
+    enqueue(USER, {
+      type: "criarBaralho", deckId: "l1", title: "Bio", category: "Geral",
+      cards: [{ localId: "c1", question: "q0", answer: "r" }],
+    });
+    const api = fakeApi();
+    const sending = slow<DeckDetailResponse>();
+    api.importDeck.mockReturnValue(sending.promise);
+    api.createCard.mockResolvedValue(sentCard("rc2", "nova"));
+
+    const run = processQueue(USER, api);
+    // A resposta ainda não chegou: a ficha nova entra no próprio item do baralho
+    enqueue(USER, { type: "criarFicha", deckId: "l1", localId: "c2", question: "nova", answer: "r", displayOrder: 2 });
+    sending.answer(apiDeck("l1", ["rc1"]));
+    await run;
+
+    expect(api.createCard).toHaveBeenCalledWith(expect.objectContaining({ deckId: "l1", question: "nova" }));
+    expect(findLocalDeck("l1")?.cards.map((c) => c.id)).toEqual(["rc1", "rc2"]);
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("baralho excluído enquanto era enviado sai da conta, em vez de voltar", async () => {
+    contaDeck("l1", [{ id: "c1", question: "q0" }]);
+    enqueue(USER, {
+      type: "criarBaralho", deckId: "l1", title: "Bio", category: "Geral",
+      cards: [{ localId: "c1", question: "q0", answer: "r" }],
+    });
+    const api = fakeApi();
+    const sending = slow<DeckDetailResponse>();
+    api.importDeck.mockReturnValue(sending.promise);
+
+    const run = processQueue(USER, api);
+    removeLocalDeck("l1");
+    enqueue(USER, { type: "excluirBaralho", deckId: "l1" });
+    sending.answer(apiDeck("l1", ["rc1"]));
+    await run;
+
+    expect(api.deleteDeck).toHaveBeenCalledWith("l1");
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("ficha editada enquanto era enviada tem a edição mandada em seguida", async () => {
+    contaDeck("d1", [{ id: "c1", question: "q" }]);
+    enqueue(USER, { type: "criarFicha", deckId: "d1", localId: "c1", question: "q", answer: "r", displayOrder: 1 });
+    const api = fakeApi();
+    const sending = slow<CardResponse>();
+    api.createCard.mockReturnValue(sending.promise);
+
+    const run = processQueue(USER, api);
+    updateLocalDeck("d1", (d) => ({ ...d, cards: d.cards.map((c) => ({ ...c, question: "corrigida" })) }));
+    enqueue(USER, { type: "editarFicha", deckId: "d1", cardId: "c1", question: "corrigida", answer: "r" });
+    sending.answer(sentCard("rc1", "q"));
+    await run;
+
+    expect(api.updateCard).toHaveBeenCalledWith("rc1", { question: "corrigida", answer: "r" });
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("ficha excluída enquanto era enviada sai da conta, em vez de voltar", async () => {
+    contaDeck("d1", [{ id: "c1", question: "q" }]);
+    enqueue(USER, { type: "criarFicha", deckId: "d1", localId: "c1", question: "q", answer: "r", displayOrder: 1 });
+    const api = fakeApi();
+    const sending = slow<CardResponse>();
+    api.createCard.mockReturnValue(sending.promise);
+
+    const run = processQueue(USER, api);
+    updateLocalDeck("d1", (d) => ({ ...d, cards: [] }));
+    enqueue(USER, { type: "excluirFicha", deckId: "d1", cardId: "c1" });
+    sending.answer(sentCard("rc1", "q"));
+    await run;
+
+    expect(api.deleteCard).toHaveBeenCalledWith("rc1");
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("nova tentativa de uma ficha cujo id já tinha sido trocado não a exclui da conta", async () => {
+    // A primeira tentativa trocou o id no aparelho, mas não chegou a tirar o item da fila
+    contaDeck("d1", [{ id: "rc1", question: "q" }]);
+    updateLocalDeck("d1", (d) => ({ ...d, cards: d.cards.map((c) => ({ ...c, aliases: ["c1"] })) }));
+    enqueue(USER, { type: "criarFicha", deckId: "d1", localId: "c1", question: "q", answer: "r", displayOrder: 1 });
+    const api = fakeApi();
+    api.createCard.mockResolvedValue(sentCard("rc1", "q"));
+
+    await processQueue(USER, api);
+
+    expect(api.deleteCard).not.toHaveBeenCalled();
+    expect(api.updateCard).not.toHaveBeenCalled();
+    expect(findLocalDeck("d1")?.cards).toHaveLength(1);
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("sair da conta durante o envio não apaga da conta o baralho que ficou no aparelho", async () => {
+    contaDeck("l1", [{ id: "c1", question: "q0" }]);
+    enqueue(USER, {
+      type: "criarBaralho", deckId: "l1", title: "Bio", category: "Geral",
+      cards: [{ localId: "c1", question: "q0", answer: "r" }],
+    });
+    const api = fakeApi();
+    const sending = slow<DeckDetailResponse>();
+    api.importDeck.mockReturnValue(sending.promise);
+
+    const run = processQueue(USER, api);
+    // "Manter neste aparelho": a fila é limpa, mas o baralho continua aqui
+    clearQueue();
+    sending.answer(apiDeck("l1", ["rc1"]));
+    await run;
+
+    expect(api.deleteDeck).not.toHaveBeenCalled();
+    expect(findLocalDeck("l1")?.account?.remoteId).toBe("l1");
+  });
+});
+
+describe("fila: ficha sem duplicar e baralho grande", () => {
+  it("ficha cuja resposta se perdeu é pedida de novo com o mesmo id", async () => {
+    contaDeck("d1", [{ id: "c1", question: "q" }]);
+    enqueue(USER, { type: "criarFicha", deckId: "d1", localId: "c1", question: "q", answer: "r", displayOrder: 1 });
+    const api = fakeApi();
+    api.createCard.mockRejectedValueOnce(new ApiError(0, "resposta perdida"));
+    await processQueue(USER, api);
+
+    // A API reconhece o id e devolve a ficha já criada, sem duplicar
+    api.createCard.mockImplementation(async (d: { id: string }) => sentCard(d.id, "q"));
+    await processQueue(USER, api);
+
+    const [first, second] = api.createCard.mock.calls.map((c) => c[0].id);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+    // Não é o id do aparelho: numa ficha que veio de uma conta, ele já é o de outra ficha
+    expect(first).not.toBe("c1");
+    expect(findLocalDeck("d1")?.cards[0]).toMatchObject({ id: first, aliases: ["c1"] });
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("baralho com mais fichas do que cabem num pedido: manda as primeiras e o resto uma a uma", async () => {
+    const cards = Array.from({ length: MAX_CARDS_PER_IMPORT + 2 }, (_, i) => ({
+      localId: `c${i}`, question: `q${i}`, answer: "r",
+    }));
+    contaDeck("l1", cards.map((c) => ({ id: c.localId, question: c.question })));
+    enqueue(USER, { type: "criarBaralho", deckId: "l1", title: "Bio", category: "Geral", cards });
+    const api = fakeApi();
+    api.importDeck.mockImplementation(async (d: { cards: unknown[] }) => apiDeck("l1", d.cards.map((_, i) => `r${i}`)));
+    api.createCard.mockImplementation(async (d: { question: string }) => sentCard(`novo-${d.question}`, d.question));
+
+    await processQueue(USER, api);
+
+    expect(api.importDeck.mock.calls[0][0].cards).toHaveLength(MAX_CARDS_PER_IMPORT);
+    expect(api.createCard.mock.calls.map((c) => c[0].question)).toEqual([
+      `q${MAX_CARDS_PER_IMPORT}`, `q${MAX_CARDS_PER_IMPORT + 1}`,
+    ]);
+    expect(findLocalDeck("l1")?.cards).toHaveLength(MAX_CARDS_PER_IMPORT + 2);
+    expect(pendingCount(USER)).toBe(0);
   });
 });

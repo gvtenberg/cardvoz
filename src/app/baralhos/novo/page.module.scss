@@ -24,13 +24,23 @@
   letter-spacing: -0.02em;
 }
 
-.status {
+.status,
+.statusError {
   padding: 1rem 1.25rem;
   font-size: $font-size-lg;
   font-weight: 700;
+  border-radius: $radius-md;
+}
+
+.status {
   color: var(--success-soft-text);
   background-color: var(--success-soft);
-  border-radius: $radius-md;
+}
+
+// Falha não aparece com a cara (verde) de sucesso
+.statusError {
+  color: var(--danger-text);
+  background-color: var(--danger-soft);
 }
 
 .form {

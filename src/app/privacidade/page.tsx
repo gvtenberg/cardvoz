@@ -7,7 +7,7 @@ import styles from "./page.module.scss";
 // Texto curto e direto, de acordo com a LGPD (Lei nº 13.709/2018)
 export default function PrivacidadePage() {
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <h1 className={styles.title}>Política de privacidade</h1>
 
       <p className={styles.lead}>
