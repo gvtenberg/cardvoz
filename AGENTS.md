@@ -146,7 +146,7 @@ scripts/conferir-telas.mjs      # npm run telas: rolagem lateral, texto < 16px e
 - `fetchApi` envia o `accessToken`; num `401`, renova a sessão **uma vez** e repete a chamada. Se a sessão acabou, o `AuthProvider` fica sabendo e o `AuthGate` leva a pessoa para `/entrar/?voltar=<página atual>`.
 - **Não há dados de exemplo nem fallback local.** Toda falha vira `ApiError` (`status`, `message`, `fieldErrors` com as chaves da API, como `Title`). `status` 0 = a API nem respondeu. Nunca trate falha como sucesso.
 - `getDeck` devolve `null` para 404 (não existe ou não é seu) e lança erro nos outros casos: mostre "não encontrado" e "não carregou" (com "Tentar de novo") como estados diferentes.
-- Para a mensagem na tela, use `errorMessage(error, "Texto padrão.")`: ela mostra a mensagem da API quando é falta de conexão ou limite de tentativas, e o texto padrão no resto.
+- Para a mensagem na tela, use `errorMessage(error, "Texto padrão.")`: ela mostra a mensagem da API quando é falta de conexão, limite de tentativas ou serviço indisponível (503: "O envio de e-mail ainda não está configurado..."), e o texto padrão no resto.
 - A API exige `category` ao criar baralho; o frontend envia `"Geral"` e só **exibe** a categoria quando ela for diferente de `"Geral"`.
 - O campo `voiceNotes` existe na API, mas **não é exibido** (costumava repetir a resposta como "dica").
 - O estudo não fala com a API durante a rodada: no fim, `saveStudyResult` soma os acertos e erros nas fichas do aparelho (sempre, com ou sem conta) e, com conta, põe a sessão inteira na fila; a API soma os mesmos números. Estudar não muda o `updatedAt` do baralho; quem avisa que os números mudaram em outro aparelho é o `lastStudiedAt`.

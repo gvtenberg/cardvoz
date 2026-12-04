@@ -45,6 +45,7 @@ Revisão geral: auditoria do site, da API, do banco e do painel, com as correç�
 - Voltar para o CardVoz (trocar de aba ou reabrir o app) envia o que ficou pendente. Entrar com outra conta no mesmo aparelho não mistura mais os baralhos das duas.
 - **Excluir conta:** "Senha incorreta." aparece no campo, e "Cancelar" não fecha mais o diálogo com a exclusão já em andamento. "Entrar com Google" não fica travado ao voltar do Google com o botão Voltar.
 - Link antigo de baralho (com o nome no endereço) continua abrindo.
+- Quando a API avisa que um serviço não está disponível (por exemplo, o envio de e-mail ainda não configurado), "Esqueci minha senha" e "Enviar link de confirmação" mostram esse aviso. Antes aparecia só "Tente de novo", que não resolvia.
 
 **Outros**
 
