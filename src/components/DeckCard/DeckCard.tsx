@@ -1,5 +1,5 @@
 import React from "react";
-import { Play, RotateCcw } from "lucide-react";
+import { Play } from "lucide-react";
 import { routes } from "@/lib/routes";
 import { Button } from "../Button";
 import { Skeleton } from "../Skeleton";
@@ -11,8 +11,10 @@ export interface DeckProps {
   title: string;
   category: string;
   cardCount: number;
-  /** Fichas para "Revisar agora" */
+  /** Fichas da vez: as que o "Estudar" traz agora */
   dueCount?: number;
+  /** Quando a próxima ficha volta ("amanhã", "em 3 dias"); null = nenhuma esperando */
+  nextReview?: string | null;
   lastStudied?: string;
   description?: string | null;
 }
@@ -40,17 +42,24 @@ export function DeckCard({ deck }: { deck: DeckProps }) {
             <span className="sr-only">
               , {deck.cardCount} {deck.cardCount === 1 ? "ficha" : "fichas"}
               {showCategory && `, ${deck.category}`}
-              {due > 0 && `, ${due} para revisar agora`}
+              {due > 0 ? `, ${due} para estudar agora` : deck.nextReview && `, próxima revisão ${deck.nextReview}`}
             </span>
           </h2>
           <p className={styles.meta} aria-hidden="true">
             {deck.cardCount} {deck.cardCount === 1 ? "ficha" : "fichas"}
             {showCategory && ` · ${deck.category}`}
           </p>
-          {due > 0 && (
+          {/* A revisão espaçada à vista: o que há para hoje ou quando as fichas voltam */}
+          {due > 0 ? (
             <p className={styles.due} aria-hidden="true">
-              {due} para revisar agora
+              {due} para estudar agora
             </p>
+          ) : (
+            deck.nextReview && (
+              <p className={styles.meta} aria-hidden="true">
+                Próxima revisão: {deck.nextReview}
+              </p>
+            )
           )}
         </div>
       </div>
@@ -66,25 +75,11 @@ export function DeckCard({ deck }: { deck: DeckProps }) {
           <Play style={{ fill: "currentColor" }} aria-hidden="true" />
           <span>Estudar</span>
         </Button>
-        {/* Saber por onde começar sem abrir cada baralho */}
-        {due > 0 && (
-          <Button
-            href={routes.review(targetSlug)}
-            variant="secondary"
-            size="md"
-            block
-            aria-label={`Revisar agora (${due}) ${deck.title}`}
-          >
-            <RotateCcw aria-hidden="true" />
-            <span>Revisar agora ({due})</span>
-          </Button>
-        )}
         <Button
           href={routes.deck(targetSlug)}
           variant="secondary"
           size="md"
           block
-          className={due > 0 ? styles.wide : undefined}
           aria-label={`Ver fichas de ${deck.title}`}
         >
           Ver fichas

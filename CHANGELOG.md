@@ -8,6 +8,14 @@ O número segue `MAJOR.MINOR.PATCH`. Fica em `0.x` até a validação com a clie
 
 Revisão geral: auditoria do site, da API, do banco e do painel, com as correções abaixo. A parte que depende da API pede a `cardvoz-api` da mesma revisão publicada antes (ficha sem duplicar, "Senha incorreta." no campo e sessão que não cai sozinha).
 
+**A revisão espaçada passa a aparecer**
+
+- **O "Estudar" traz só as fichas da vez:** as novas, as que você errou e as que chegaram no dia de revisar. Antes ele trazia todas as fichas sempre, então a ficha acertada voltava no mesmo dia e a revisão espaçada, que já funcionava por baixo, não aparecia para quem usava.
+- **A tela diz quando as fichas voltam:** "Próxima revisão: amanhã" no fim da rodada (lido junto com o resultado), na página do baralho e no cartão de cada baralho em Meus baralhos, que também mostra quantas fichas há para estudar agora.
+- Sem nenhuma ficha para hoje, o Estudar avisa que você está em dia, diz quando é a próxima revisão e oferece **"Estudar todas mesmo assim"**. Na página do baralho há **"Estudar todas"**, para a véspera de uma prova.
+- A revisão vale pelo dia, e não pela hora: quem estudou ontem à noite encontra as fichas hoje de manhã.
+- O botão "Revisar agora" deixou de existir: virou o próprio Estudar. No fim da rodada, **"Estudar as que errei"** traz de novo as fichas erradas. Os links antigos continuam funcionando.
+
 **Estudo**
 
 - **Sair no meio da rodada guarda o que já foi respondido.** Antes, tocar em "Sair", fechar a aba ou usar o Voltar depois de 40 de 50 fichas descartava as 40 respostas, sem aviso.

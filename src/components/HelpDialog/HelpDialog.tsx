@@ -55,12 +55,13 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
             Se você sair no meio da rodada, as respostas que já deu ficam guardadas.
           </p>
           <p className={styles.text}>
-            O CardVoz lembra quando revisar cada ficha. Errou: ela volta para revisar na
-            hora. Acertou: a próxima revisão fica para o dia seguinte e, a cada acerto na
-            data, vai ficando mais longe (3 dias, 8 dias, 20 dias...), até 1 ano. A ficha
-            que você já errou volta mais vezes. Toque em <strong>Revisar agora</strong>, no
-            fim da rodada, em Meus baralhos ou na página do baralho, para estudar só as
-            fichas da vez.
+            O CardVoz lembra quando revisar cada ficha, e o <strong>Estudar</strong> traz
+            só as fichas da vez: as novas, as que você errou e as que chegaram no dia de
+            revisar. Errou: a ficha volta na hora. Acertou: ela volta no dia seguinte e, a
+            cada acerto, vai ficando mais longe (3 dias, 8 dias, 20 dias...), até 1 ano. A
+            ficha que você já errou volta mais vezes. Quando não há nada para hoje, o
+            CardVoz diz quando é a próxima revisão. Para estudar tudo mesmo assim, toque
+            em <strong>Estudar todas</strong>, na página do baralho.
           </p>
         </>
       ),

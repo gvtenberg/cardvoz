@@ -21,7 +21,8 @@ const LARGURAS = [320, 360, 375, 412];
 const PAGINAS = [
   "/", "/entrar/", "/esqueci-senha/", "/redefinir-senha/#codigo=teste", "/confirmar-email/#codigo=teste", "/cadastro/", "/privacidade/", "/perfil/", "/baralhos/",
   "/baralhos/novo/", "/baralho/?id=teste", "/baralho/adicionar/?id=teste", "/estudar/?deck=teste",
-  "/estudar/?deck=teste&so=revisar",
+  // Estudar todas (o endereço sem "so" traz só as fichas da vez)
+  "/estudar/?deck=teste&so=todas",
   // Endereço que não existe: a "Página não encontrada" (not-found.tsx)
   "/endereco-que-nao-existe/",
 ];
@@ -80,7 +81,7 @@ function baralho(titulo, pergunta) {
     sourceDeckId: null, createdAt: data, updatedAt: data, kind: "aparelho", account: null,
     editedOffAccount: false, upload: null,
     cards: [
-      // Estudada e errada na última vez: a página mostra os acertos e erros e "Revisar agora"
+      // Estudada e errada na última vez: a página mostra os acertos e erros e quantas há para estudar agora
       { id: "f1", question: pergunta, answer: "4", displayOrder: 0, createdAt: data,
         correctCount: 1, incorrectCount: 2, lastAnsweredAt: data, lastWasCorrect: false },
       { id: "f2", question: "Quanto é 3²?", answer: "9", displayOrder: 1, createdAt: data },

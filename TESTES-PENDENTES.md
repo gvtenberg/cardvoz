@@ -48,9 +48,9 @@ F: No Perfil, toque em "Sair da conta" e escolha "Manter"; entre de novo e saia 
 E: "Manter" deixa os baralhos no aparelho, "Apagar" tira; ao cancelar, o leitor de tela volta para o botão Menu.
 
 ## Estudo
-### T14 – Revisar agora (v0.12.0)
-F: Estude um baralho errando algumas fichas; volte a Meus baralhos e toque em "Revisar agora" nesse baralho.
-E: O cartão mostra quantas fichas há para revisar, e a rodada traz só as erradas e as do dia.
+### T14 – Estudar só as fichas da vez (v0.16.0)
+F: Estude um baralho errando algumas fichas; volte a Meus baralhos e toque em "Estudar" nesse baralho.
+E: O cartão mostra quantas fichas há para estudar agora, e a rodada traz só as que você errou (as que acertou ficam para outro dia).
 ### T15 – Baralhos prontos (v0.12.0)
 F: Logado, em Meus baralhos, adicione um baralho da seção "Baralhos prontos".
 E: Ele entra nos seus baralhos e a seção passa a mostrar "Já está nos seus baralhos." no lugar do botão.
@@ -78,21 +78,21 @@ E: O botão não fica travado em "Abrindo o painel..." e o painel abre logado de
 
 ## Revisão espaçada (estilo do Anki)
 > Depende da API publicada com a revisão nova. Use um baralho novo, que você nunca estudou.
-### T21 – Ficha acertada volta no dia seguinte (v0.15.0)
-F: Estude o baralho acertando todas as fichas e volte a Meus baralhos; no dia seguinte, no mesmo horário ou mais tarde, abra Meus baralhos de novo.
-E: No primeiro dia, o cartão do baralho não mostra "Revisar agora"; no dia seguinte, mostra, com todas as fichas.
-### T22 – Ficha errada volta na hora (v0.15.0)
-F: Estude o baralho errando uma ficha de propósito; no fim da rodada, toque em "Revisar agora" e acerte a ficha.
-E: A revisão traz só a ficha errada; depois de acertar, não sobra nenhuma ficha para revisar agora.
-### T23 – Estudar de novo no mesmo dia não afasta a revisão (v0.15.0)
-F: No mesmo dia do T21, estude o baralho de novo com "Estudar", acertando tudo; no dia seguinte, abra Meus baralhos.
-E: O "Revisar agora" aparece no dia seguinte do mesmo jeito (antes, estudar duas vezes empurrava a revisão para dali a 3 dias).
+### T21 – Ficha acertada volta no dia seguinte (v0.16.0)
+F: Estude um baralho novo acertando todas as fichas e volte a Meus baralhos; no dia seguinte, a qualquer hora, abra Meus baralhos de novo.
+E: No primeiro dia, o fim da rodada e o cartão do baralho dizem "Próxima revisão: amanhã", e tocar em "Estudar" avisa que não há ficha para estudar agora. No dia seguinte, o cartão mostra todas as fichas para estudar agora.
+### T22 – Ficha errada volta na hora (v0.16.0)
+F: Estude o baralho errando uma ficha de propósito; no fim da rodada, toque em "Estudar as que errei" e acerte a ficha.
+E: A rodada traz só a ficha errada; depois de acertar, o fim da rodada diz "Próxima revisão: amanhã".
+### T23 – Estudar todas no mesmo dia não afasta a revisão (v0.16.0)
+F: No mesmo dia do T21, abra a página do baralho, toque em "Estudar todas" e acerte tudo; no dia seguinte, abra Meus baralhos.
+E: As fichas aparecem para estudar no dia seguinte do mesmo jeito (antes, estudar duas vezes empurrava a revisão para dali a 3 dias).
 
 ## Revisão geral (dezembro)
 > No site publicado, de preferência no celular com o TalkBack ligado. Os testes T29 e T30 dependem da API publicada com a mesma revisão.
 ### T24 – Sair no meio do estudo guarda as respostas (v0.16.0)
-F: Num baralho com pelo menos 4 fichas, toque em Estudar, responda 2 fichas (uma "Acertei" e uma "Errei") e toque em "Sair do estudo".
-E: A página do baralho mostra 1 acerto e 1 erro, e "Revisar agora" traz a ficha errada. As fichas que você não respondeu continuam sem estudo.
+F: Num baralho novo com pelo menos 4 fichas, toque em Estudar, responda 2 fichas (uma "Acertei" e uma "Errei") e toque em "Sair do estudo".
+E: A página do baralho mostra 1 acerto e 1 erro e diz que há 3 fichas para estudar agora: a que você errou e as 2 que não respondeu.
 ### T25 – O leitor de tela avisa a troca de página (v0.16.0)
 F: Com o TalkBack ligado, em Meus baralhos toque em "Ver fichas" de um baralho; depois em "Adicionar fichas"; depois volte.
 E: A cada troca, o TalkBack diz o nome da página nova ou começa a ler o conteúdo dela, sem você precisar procurar. Comente o que ele falou.

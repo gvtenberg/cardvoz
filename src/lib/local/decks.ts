@@ -7,7 +7,7 @@
  * outra aba acabou de salvar.
  */
 import type { CardResponse, DeckDetailResponse, DeckResponse } from "@/lib/api";
-import { dueCards, statsPayload, type CardStats } from "@/lib/studyStats";
+import { nextReviewWhen, statsPayload, studyCards, type CardStats } from "@/lib/studyStats";
 import { readJson, requestPersistentStorage, writeJson } from "./storage";
 
 /** Acertos e erros são opcionais: fichas guardadas antes deles continuam válidas. */
@@ -231,8 +231,8 @@ export function fromApiDeck(d: DeckDetailResponse, userId: string): LocalDeck {
 
 export type DeckLanguages = { questionLang: string | null; answerLang: string | null };
 
-/** Fichas para "Revisar agora": a lista de baralhos mostra sem abrir cada um. */
-export type DeckDue = { dueCount: number };
+/** Fichas da vez e quando a próxima volta: a lista de baralhos mostra sem abrir cada um. */
+export type DeckDue = { dueCount: number; nextReview: string | null };
 
 export function toDeckResponse(d: LocalDeck): DeckResponse & { kind: LocalDeck["kind"] } & DeckLanguages & DeckDue {
   return {
@@ -249,7 +249,8 @@ export function toDeckResponse(d: LocalDeck): DeckResponse & { kind: LocalDeck["
     kind: d.kind,
     questionLang: d.questionLang ?? null,
     answerLang: d.answerLang ?? null,
-    dueCount: dueCards(d.cards).length,
+    dueCount: studyCards(d.cards).length,
+    nextReview: nextReviewWhen(d.cards),
   };
 }
 

@@ -35,9 +35,10 @@ export const routes = {
   importDeck: "/baralhos/novo/#importar",
   deck: (idOrSlug: string) => `/baralho/?id=${idParam(idOrSlug)}`,
   addCards: (idOrSlug: string) => `/baralho/adicionar/?id=${idParam(idOrSlug)}`,
+  /** Estudar: só as fichas da vez (novas, erradas e as que chegaram na data de revisão) */
   study: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}`,
-  /** Revisar agora: as fichas erradas e as que chegaram na data de revisão */
-  review: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}&so=revisar`,
+  /** Estudar todas, mesmo as que ainda não chegaram na data */
+  studyAll: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}&so=todas`,
 };
 
 /**

@@ -530,7 +530,7 @@ export async function copySharedDeck(id: string): Promise<DeckItem> {
   const copy = await api.copySharedDeck(id);
   const detail = await api.getDeck(copy.id);
   if (account && detail) storeCopy(detail, account.id);
-  return findDeck(copy.id) ?? { ...copy, kind: "conta", questionLang: null, answerLang: null, dueCount: 0 };
+  return findDeck(copy.id) ?? { ...copy, kind: "conta", questionLang: null, answerLang: null, dueCount: 0, nextReview: null };
 }
 
 // --- Hooks -------------------------------------------------------------------

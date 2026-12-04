@@ -3,7 +3,8 @@ import {
   applyAnswers,
   deckStats,
   deckStatsText,
-  dueCards,
+  nextReviewWhen,
+  studyCards,
   missedCards,
   reviewState,
   statsPayload,
@@ -59,14 +60,22 @@ describe("acertos e erros das fichas", () => {
       card("a", { correctCount: 3, incorrectCount: 1, lastWasCorrect: false }),
       card("b", { correctCount: 1, incorrectCount: 0, lastWasCorrect: true }),
     ]);
-    expect(stats).toEqual({ correct: 4, incorrect: 1, studiedCards: 2, missed: 1, due: 0 });
-    // Sem data da última resposta, a ficha errada não entra na revisão (dado incompleto)
+    // Sem data da última resposta (dado incompleto), a ficha conta como nova: é da vez
+    expect(stats).toEqual({ correct: 4, incorrect: 1, studiedCards: 2, missed: 1, due: 2, next: null });
     const withDates = deckStats([
       card("a", { correctCount: 3, incorrectCount: 1, lastWasCorrect: false, lastAnsweredAt: "2026-11-01T00:00:00Z" }),
     ]);
-    expect(deckStatsText(withDates)).toBe("No total, 3 acertos e 1 erro. 1 ficha para revisar agora.");
-    expect(deckStatsText(deckStats([card("b", { correctCount: 1, lastWasCorrect: true })]))).toBe(
-      "No total, 1 acerto e 0 erros. Nenhuma ficha para revisar agora."
+    expect(deckStatsText(withDates)).toBe("No total, 3 acertos e 1 erro. 1 ficha para estudar agora.");
+    // Tudo em dia: a frase diz quando as fichas voltam (horário do aparelho)
+    const now = new Date(2026, 10, 12, 10).getTime();
+    const tomorrow = card("b", {
+      correctCount: 1,
+      lastWasCorrect: true,
+      lastAnsweredAt: new Date(now).toISOString(),
+      nextReviewAt: new Date(2026, 10, 13, 10).toISOString(),
+    });
+    expect(deckStatsText(deckStats([tomorrow], now))).toBe(
+      "No total, 1 acerto e 0 erros. Nenhuma ficha para estudar agora: a próxima revisão é amanhã."
     );
   });
 
@@ -167,14 +176,32 @@ describe("revisão espaçada no estilo do Anki", () => {
     expect(c).toMatchObject({ nextReviewAt: at(1), reviewEase: 2500, lastWasCorrect: true, incorrectCount: 1 });
   });
 
-  it("entra em Revisar agora quando chega a data; nunca estudada não entra", () => {
+  it("Estudar traz as novas, as erradas e as que têm a revisão marcada até o fim de hoje", () => {
+    // Horário do aparelho: a revisão vale por dia, como no Anki
+    const local = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
+    const now = Date.parse(local(12, 8));
     const cards = [
-      card("errada", { lastAnsweredAt: T0, lastWasCorrect: false }),
-      card("amanha", { lastAnsweredAt: T0, lastWasCorrect: true, nextReviewAt: at(1) }),
       card("nova"),
+      card("errada", { lastAnsweredAt: local(12, 7), lastWasCorrect: false }),
+      // Marcada para hoje às 20h: quem estudou ontem à noite encontra a ficha hoje de manhã
+      card("hoje", { lastAnsweredAt: local(11, 20), lastWasCorrect: true, nextReviewAt: local(12, 20) }),
+      card("amanha", { lastAnsweredAt: local(12, 7), lastWasCorrect: true, nextReviewAt: local(13, 7) }),
+      card("semana", { lastAnsweredAt: local(10, 7), lastWasCorrect: true, nextReviewAt: local(18, 7) }),
+      card("longe", { lastAnsweredAt: local(10, 7), lastWasCorrect: true, nextReviewAt: local(30, 7) }),
+      // Data estragada no aparelho: entra, senão a ficha nunca mais apareceria
+      card("estragada", { lastAnsweredAt: local(10, 7), lastWasCorrect: true, nextReviewAt: "não é data" }),
     ];
-    expect(dueCards(cards, Date.parse(at(0.5))).map((c) => c.id)).toEqual(["errada"]);
-    expect(dueCards(cards, Date.parse(at(1))).map((c) => c.id)).toEqual(["errada", "amanha"]);
+    const ids = (list: { id: string }[]) => list.map((c) => c.id);
+    expect(ids(studyCards(cards, now))).toEqual(["nova", "errada", "hoje", "estragada"]);
+    // No dia seguinte, a de amanhã entra, a qualquer hora
+    expect(ids(studyCards(cards, Date.parse(local(13, 0))))).toContain("amanha");
+
+    // Quando a próxima ficha volta, para a tela dizer
+    const without = (...out: string[]) => cards.filter((c) => !out.includes(c.id));
+    expect(nextReviewWhen(cards, now)).toBe("amanhã");
+    expect(nextReviewWhen(without("amanha"), now)).toBe("em 6 dias");
+    expect(nextReviewWhen(without("amanha", "semana"), now)).toBe("em 30 de novembro");
+    expect(nextReviewWhen(without("amanha", "semana", "longe"), now)).toBeNull();
   });
 
   it("ficha guardada pelas versões anteriores ganha o que dá para deduzir", () => {

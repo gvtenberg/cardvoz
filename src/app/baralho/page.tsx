@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, Languages, Play, Plus, RotateCcw, Trash2, Pencil, Upload } from "lucide-react";
+import { ArrowLeft, Download, Languages, Play, Plus, Trash2, Pencil, Upload } from "lucide-react";
 import { Button, Dialog, Input, Select, Skeleton, LoadingStatus, Textarea, useAuth } from "@/components";
 import { errorMessage, type CardResponse } from "@/lib/api";
 import { announce, deleteCard, deleteDeck, editCard, renameDeck, setDeckLanguages, useDeck } from "@/lib/data";
@@ -311,7 +311,7 @@ function DeckDetailContent() {
               {languageName(deck.answerLang).toLowerCase()}
             </p>
           )}
-          {/* Acertos e erros de todas as vezes e quantas fichas revisar agora */}
+          {/* Acertos e erros de todas as vezes, quantas fichas há para hoje ou quando voltam */}
           {statsText && <p className={styles.meta}>{statsText}</p>}
           {deck.description && <p className={styles.description}>{deck.description}</p>}
         </div>
@@ -323,10 +323,11 @@ function DeckDetailContent() {
               <span>Estudar</span>
             </Button>
           )}
-          {stats.due > 0 && (
-            <Button href={routes.review(targetSlug)} variant="secondary" size="lg">
-              <RotateCcw aria-hidden="true" />
-              <span>Revisar agora ({stats.due})</span>
+          {/* "Estudar" traz só as fichas da vez; aqui dá para estudar todas (véspera de
+              prova). Some quando as duas rodadas seriam iguais */}
+          {cardList.length > 0 && stats.due < cardList.length && (
+            <Button href={routes.studyAll(targetSlug)} variant="secondary" size="lg">
+              Estudar todas
             </Button>
           )}
           <Button
