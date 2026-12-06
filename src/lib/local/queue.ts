@@ -8,6 +8,7 @@
  * enviada (decisão do grupo; sincronização completa fica para o futuro).
  */
 import { ApiError, type CardResponse, type DeckDetailResponse } from "@/lib/api";
+import { MAX_CARDS_PER_IMPORT } from "@/lib/limits";
 import { statsPayload, type CardStats } from "@/lib/studyStats";
 import { findLocalDeck, listLocalDecks, updateLocalDeck } from "./decks";
 import { readJson, removeKey, writeJson } from "./storage";
@@ -307,6 +308,12 @@ function removeFirst(userId: string, id: string) {
   writeQueue(userId, readQueue(userId).filter((i) => i.id !== id));
 }
 
+/** Põe no começo da fila a correção do item que acabou de ser enviado. */
+function putFirst(userId: string, item: NewQueueItem) {
+  const full = { ...item, id: crypto.randomUUID(), createdAt: new Date().toISOString() } as QueueItem;
+  writeQueue(userId, [full, ...readQueue(userId)]);
+}
+
 
 /** Idioma para criar na API: só o que não é português (ausente = português). */
 export function languagesInput(questionLang?: string | null, answerLang?: string | null) {
@@ -328,23 +335,51 @@ async function sendItem(userId: string, item: QueueItem, api: QueueApi): Promise
         title: item.title,
         category: item.category,
         ...languagesInput(item.questionLang, item.answerLang),
-        cards: item.cards.map((c) => ({ question: c.question, answer: c.answer, ...statsPayload(c) })),
+        // A API aceita até MAX_CARDS_PER_IMPORT por pedido: as que passam disso faltam na
+        // resposta e viram itens criarFicha na conferência abaixo
+        cards: item.cards
+          .slice(0, MAX_CARDS_PER_IMPORT)
+          .map((c) => ({ question: c.question, answer: c.answer, ...statsPayload(c) })),
       });
+      // Enquanto o pedido estava a caminho, a pessoa pode ter mexido no baralho, e essas
+      // mudanças entraram neste mesmo item da fila: confere com o item como está agora
+      const current = readQueue(userId).find((i) => i.id === item.id);
+      if (!current && !findLocalDeck(item.deckId)) {
+        // Excluído durante o envio: o baralho nasceu na conta e sai de lá em seguida
+        enqueue(userId, { type: "excluirBaralho", deckId: created.id });
+        return null;
+      }
       // Troca este item pelas diferenças (se houver) antes de trocar os ids
-      const { ids } = reconcileCreated(userId, created, item, item.id);
+      const { ids } = reconcileCreated(userId, created, current?.type === "criarBaralho" ? current : item, item.id);
       applyIds(userId, item.deckId, created, ids);
       return null;
     }
     case "criarFicha": {
       const card: CardResponse = await api.createCard({
+        // O id do item vira o da ficha na conta: se a resposta se perder (ou o app fechar
+        // no meio), repetir o pedido devolve a ficha já criada, sem duplicar. Não usa o id
+        // do aparelho: numa ficha que veio de uma conta, ele já é o de outra ficha
+        id: item.id,
         deckId: item.deckId,
         question: item.question,
         answer: item.answer,
         displayOrder: item.displayOrder,
         ...item.stats,
       });
+      // A ficha como está agora no aparelho: editada ou excluída durante o envio, a
+      // mudança entrou neste item (que já foi) e precisa ir como item próprio. Procura
+      // também pelo id antigo: numa nova tentativa, o id já pode ter sido trocado
+      const deck = findLocalDeck(item.deckId);
+      const local = deck?.cards.find((c) => c.id === item.localId || c.aliases?.includes(item.localId));
       applyIds(userId, item.deckId, null, new Map([[item.localId, card.id]]));
       removeFirst(userId, item.id);
+      if (deck && !local) {
+        putFirst(userId, { type: "excluirFicha", deckId: item.deckId, cardId: card.id });
+      } else if (local && (local.question !== item.question || local.answer !== item.answer)) {
+        putFirst(userId, {
+          type: "editarFicha", deckId: item.deckId, cardId: card.id, question: local.question, answer: local.answer,
+        });
+      }
       return null;
     }
     case "renomearBaralho":

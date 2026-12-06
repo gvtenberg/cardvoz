@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, LoadingStatus, useAuth } from "@/components";
+import { Button, useAuth } from "@/components";
 import { ApiError, errorMessage } from "@/lib/http";
 import { confirmEmail } from "@/lib/auth/session";
 import { routes } from "@/lib/routes";
@@ -50,15 +50,19 @@ export default function ConfirmarEmailPage() {
 
   if (state === "confirmando") {
     return (
-      <main id="main-content" className={styles.main}>
-        <LoadingStatus>Confirmando o seu e-mail...</LoadingStatus>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
+        {/* Texto à vista: com a API acordando, a espera pode passar de meio minuto,
+            e a página não pode ficar em branco para quem enxerga */}
+        <p role="status" className={styles.lead}>
+          Confirmando o seu e-mail...
+        </p>
       </main>
     );
   }
 
   if (state === "confirmado") {
     return (
-      <main id="main-content" className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
           E-mail confirmado
         </h1>
@@ -74,7 +78,7 @@ export default function ConfirmarEmailPage() {
   }
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
         {state === "sem-codigo" ? "Link incompleto" : "Não foi possível confirmar"}
       </h1>

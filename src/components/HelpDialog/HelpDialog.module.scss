@@ -62,6 +62,12 @@
 }
 
 .link {
+  // Links de baixar no meio da frase: área de toque de 48px, como os botões
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: $touch-sm;
+  min-height: $touch-sm;
   color: var(--primary);
   font-weight: 700;
   text-decoration: underline;

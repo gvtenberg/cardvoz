@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../Button";
 import { isGoogleConfigured, startGoogleLogin } from "@/lib/auth/google";
 
@@ -20,9 +20,21 @@ export interface GoogleButtonProps {
 export function GoogleButton({ voltar, onStart, onError }: GoogleButtonProps) {
   const [redirecting, setRedirecting] = useState(false);
 
+  // Desistir no Google e tocar em Voltar reabre esta página como estava, com o botão
+  // ainda em "Abrindo o Google...": libera de novo (mesmo caso do painel, no Perfil)
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
   if (!isGoogleConfigured()) return null;
 
   const handleClick = () => {
+    // Trava no lugar de disabled: o botão desativado perderia o foco do leitor de tela
+    if (redirecting) return;
     onStart?.();
     setRedirecting(true);
     startGoogleLogin(voltar).catch(() => {
@@ -32,7 +44,7 @@ export function GoogleButton({ voltar, onStart, onError }: GoogleButtonProps) {
   };
 
   return (
-    <Button variant="secondary" size="lg" block onClick={handleClick} disabled={redirecting}>
+    <Button variant="secondary" size="lg" block onClick={handleClick} aria-disabled={redirecting || undefined}>
       {redirecting ? "Abrindo o Google..." : "Entrar com Google"}
     </Button>
   );

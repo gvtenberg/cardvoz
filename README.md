@@ -13,7 +13,7 @@ O **CardVoz** é uma plataforma moderna e inclusiva de estudo ativo por flashcar
   - `Espaço`: Ver a resposta da pergunta atual.
   - `Tecla 1`: Marcar que acertou (funciona também antes de revelar).
   - `Tecla 2`: Marcar que errou.
-- **Importação de fichas**: Arquivos TXT, CSV ou JSON (exemplos em `public/modelos/`). TXT aceita uma ficha por linha (`pergunta; resposta`), blocos separados por linha em branco ou linhas `P:`/`R:`; CSV aceita vírgula ou ponto e vírgula, com ou sem cabeçalho; JSON aceita uma lista de fichas ou `{ "titulo": "...", "fichas": [...] }`.
+- **Importação de fichas**: Arquivos TXT, CSV ou JSON (exemplos em `public/modelos/`). TXT aceita uma ficha por linha (`pergunta; resposta`), blocos separados por linha em branco ou linhas `P:`/`R:`; CSV aceita vírgula ou ponto e vírgula, com ou sem cabeçalho; JSON aceita uma lista de fichas ou `{ "titulo": "...", "fichas": [...] }`. Lê UTF-8, Windows-1252 (o "CSV separado por vírgulas" do Excel em português) e UTF-16. Limites: 2 MB, 1000 fichas por baralho e 5000 caracteres por pergunta ou resposta.
 - **Sem conta, se a pessoa preferir**: baralhos, fichas e estudo funcionam sem login, guardados no aparelho. Com conta, os baralhos também ficam na internet e podem ser levados do aparelho para a conta.
 - **Funciona sem internet e pode ser instalado** na tela inicial do celular, como um aplicativo.
 - **Leitura contínua**: textos que o leitor de tela leria em partes são lidos de uma vez (recursos, passos, pergunta e resposta de cada ficha, nome e quantidade de fichas de cada baralho). As perguntas frequentes e a Ajuda ficam sempre abertas, sem toque duplo para ouvir a resposta.
@@ -89,7 +89,7 @@ npm run telas      # Playwright: todas as telas em larguras de celular (com o si
 
 Os testes do `npm test` rodam no Node, sem navegador.
 
-O `npm run telas` abre cada página no Chromium e no Firefox, em 320, 360, 375 e 412px de largura, e confere se a página ganhou rolagem lateral, se algum texto ficou abaixo de 16px e se os diálogos da página do baralho e do Perfil cabem na tela. No Perfil, que pede login, a API é simulada pelo próprio script (nenhum pedido sai do navegador; outro endereço da API vai em `API=http://...`). Repete tudo com um baralho de nome longo sem espaço. Precisa do site rodando (`npm run dev` ou `npx serve out`; outro endereço vai em `SITE=http://...`) e, na primeira vez, de `npx playwright install chromium firefox`.
+O `npm run telas` abre cada página no Chromium e no Firefox, em 320, 360, 375 e 412px de largura, e confere se a página ganhou rolagem lateral, se algum texto ficou abaixo de 16px e se os diálogos (Ajuda, página do baralho e Perfil) cabem na tela. Confere também o menu aberto, a resposta revelada e o resumo da rodada. Sem nenhum navegador instalado, ele falha em vez de passar. No Perfil, que pede login, a API é simulada pelo próprio script (nenhum pedido sai do navegador; outro endereço da API vai em `API=http://...`). Repete tudo com um baralho de nome longo sem espaço. Precisa do site rodando (`npm run dev` ou `npx serve out`; outro endereço vai em `SITE=http://...`) e, na primeira vez, de `npx playwright install chromium firefox`.
 
 O resto (leitor de tela, teclado, tema escuro) é conferido à mão: checklist no `AGENTS.md`, seção 14.
 
@@ -180,7 +180,7 @@ Pedido da cliente: digitar e-mail e senha com o TalkBack é trabalhoso. Por isso
 - **Ao entrar** com baralhos no aparelho, um diálogo pergunta se a pessoa quer levá-los para a conta. Se já existir um baralho com o mesmo nome, ela escolhe qual versão fica.
 - **Ao sair**, a pessoa escolhe manter os baralhos no aparelho ou apagá-los dali (continuam na conta). Sessão que termina sozinha vale como "manter".
 - **Exportar e importar** em JSON funcionam sem conta.
-- **Acertos e erros** de cada ficha ficam no aparelho (com ou sem conta) e, com conta, também na API. Daí saem a frase do baralho ("No total, 45 acertos e 12 erros...") e a **revisão espaçada**: cada ficha tem um intervalo, uma facilidade e a data da próxima revisão, no estilo do Anki (regra em `src/lib/studyStats.ts`, igual à da API); o botão **Revisar agora** (`/estudar/?deck=<id>&so=revisar`) estuda só as fichas da vez.
+- **Acertos e erros** de cada ficha ficam no aparelho (com ou sem conta) e, com conta, também na API. Daí saem a frase do baralho ("No total, 45 acertos e 12 erros...") e a **revisão espaçada**: cada ficha tem um intervalo, uma facilidade e a data da próxima revisão, no estilo do Anki (regra em `src/lib/studyStats.ts`, igual à da API); o botão **Estudar** traz só as fichas da vez (novas, erradas e as que chegaram no dia de revisar) e, sem nenhuma, diz quando é a próxima revisão; **Estudar todas** (`/estudar/?deck=<id>&so=todas`) fica na página do baralho.
 
 Design completo: `docs/superpowers/specs/2026-10-30-modo-sem-login-design.md`.
 

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type DeckDetailResponse } from "@/lib/api";
 import { findLocalDeck, listLocalDecks, saveLocalDeck, type LocalDeck } from "@/lib/local/decks";
+import { MAX_CARDS_PER_IMPORT } from "@/lib/limits";
+import { saveAccount } from "@/lib/local/account";
 import { enqueue, pendingCount, readQueue } from "@/lib/local/queue";
 import {
   convertCopiesToDevice,
   findDuplicate,
+  leavePreviousAccount,
   relinkUnchanged,
   removeAccountCopies,
   transferDeck,
@@ -243,5 +246,77 @@ describe("levar para a conta: tentativa anterior", () => {
 
     expect(readQueue(USER)).toMatchObject([{ type: "estudo", deckId: "r1", answers: [{ cardId: "r1-a" }] }]);
     expect(findLocalDeck("r1")?.offAccountStudies).toBeUndefined();
+  });
+});
+
+describe("correções da auditoria", () => {
+  it("estudo que não chegou à conta fica guardado ao sair mantendo e volta para a fila ao entrar", () => {
+    deck("c1", { kind: "conta", account: fromAccount("c1") });
+    enqueue(USER, {
+      type: "estudo", deckId: "c1", startedAt: "a", completedAt: "b",
+      answers: [{ cardId: "c1-a", wasCorrect: true, answeredAt: "b" }],
+    });
+
+    convertCopiesToDevice(USER);
+    expect(pendingCount(USER)).toBe(0);
+    expect(findLocalDeck("c1")?.offAccountStudies).toHaveLength(1);
+
+    // Ao entrar de novo, o baralho é religado e o estudo vai para a conta
+    relinkUnchanged(USER);
+    expect(readQueue(USER)).toMatchObject([{ type: "estudo", deckId: "c1", answers: [{ cardId: "c1-a" }] }]);
+  });
+
+  it("outra conta entra sem a anterior ter saído: os baralhos da anterior viram do aparelho", () => {
+    saveAccount({ id: USER, name: "Ana", email: "ana@x.com" });
+    deck("c1", { kind: "conta", account: fromAccount("c1") });
+    enqueue(USER, { type: "renomearBaralho", deckId: "c1", title: "x" });
+
+    // A mesma conta de novo (renovação da sessão): nada muda
+    leavePreviousAccount(USER);
+    expect(findLocalDeck("c1")?.kind).toBe("conta");
+    expect(pendingCount(USER)).toBe(1);
+
+    leavePreviousAccount("u2");
+    // Deixa de ser cópia de uma conta que não está ativa; a alteração não enviada
+    // fica marcada para a dona decidir quando voltar
+    expect(findLocalDeck("c1")).toMatchObject({ kind: "aparelho", editedOffAccount: true });
+    expect(pendingCount(USER)).toBe(0);
+  });
+
+  it("baralho com mais fichas do que cabem num pedido: leva as primeiras e o resto vai pela fila", async () => {
+    const cards = Array.from({ length: MAX_CARDS_PER_IMPORT + 2 }, (_, i) => ({
+      id: `l1-${i}`, question: `q${i}`, answer: "r", displayOrder: i + 1, createdAt: "x",
+    }));
+    const local = deck("l1", { cards, offAccountStudies: [{ startedAt: "a", completedAt: "b", answers: [] }] });
+    const api = fakeApi();
+
+    await transferDeck(local, "levar", USER, api, null);
+
+    const sent = api.importDeck.mock.calls[0][0];
+    expect(sent.cards).toHaveLength(MAX_CARDS_PER_IMPORT);
+    const copy = findLocalDeck(sent.id);
+    expect(copy?.kind).toBe("conta");
+    // O histórico já foi nas fichas: os estudos guardados não podem ir de novo depois
+    expect(copy?.offAccountStudies).toBeUndefined();
+    expect(copy?.cards).toHaveLength(MAX_CARDS_PER_IMPORT + 2);
+    expect(readQueue(USER)).toMatchObject([
+      { type: "criarFicha", deckId: sent.id, question: `q${MAX_CARDS_PER_IMPORT}` },
+      { type: "criarFicha", deckId: sent.id, question: `q${MAX_CARDS_PER_IMPORT + 1}` },
+    ]);
+  });
+
+  it("ficar com o da conta quando a conta já não tem o baralho: o do aparelho não some", async () => {
+    const local = deck("c1", { account: fromAccount("c1"), editedOffAccount: true });
+    const api = fakeApi();
+    // Sem internet: nada é apagado antes de a conta responder
+    api.getDeck.mockRejectedValueOnce(new ApiError(0, "sem internet"));
+    await expect(transferDeck(local, "ficarConta", USER, api, { remoteId: "c1", remoteTitle: "Biologia" })).rejects.toThrow();
+    expect(findLocalDeck("c1")?.cards).toHaveLength(5);
+
+    // Excluído da conta em outro aparelho (getDeck devolve null): vai para a conta
+    await transferDeck(local, "ficarConta", USER, api, { remoteId: "c1", remoteTitle: "Biologia" });
+    const sent = api.importDeck.mock.calls[0][0];
+    expect(findLocalDeck(sent.id)).toMatchObject({ kind: "conta", title: "Biologia" });
+    expect(findLocalDeck(sent.id)?.cards).toHaveLength(5);
   });
 });

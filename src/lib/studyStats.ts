@@ -9,6 +9,9 @@
  *   ficha (começa em 2,5: 1 dia, 3, 8, 20, 50, 125... até 1 ano);
  * - "Errei" volta a ficha para revisar na hora e, se ela estava em revisão,
  *   baixa a facilidade em 0,2 (mínimo 1,3).
+ * O "Estudar" traz só as fichas da vez (studyCards): as novas, as erradas e as que têm
+ * a revisão marcada para hoje ou antes. É o que faz a revisão espaçada aparecer para
+ * quem usa: ficha acertada some da rodada até o dia de voltar.
  * A API faz a mesma conta (Card.RecordAnswer), com os mesmos casos de teste:
  * mude as duas juntas. Só inteiros (milissegundos e milésimos), para o
  * resultado ser igual em JavaScript e em C#.
@@ -20,7 +23,7 @@ export interface CardStats {
   /** Quando a ficha foi respondida pela última vez (ISO); ausente = nunca */
   lastAnsweredAt?: string | null;
   lastWasCorrect?: boolean | null;
-  /** Quando a ficha volta para "Revisar agora" (ISO); ausente = nunca estudada */
+  /** Quando a ficha volta para a rodada do "Estudar" (ISO); ausente = nunca estudada */
   nextReviewAt?: string | null;
   /** Revisão espaçada: facilidade em milésimos (2500 = 2,5); ausente = 2500 */
   reviewEase?: number;
@@ -123,20 +126,49 @@ function answerCard<T extends CardStats>(card: T, wasCorrect: boolean, answeredA
     lastAnsweredAt: answeredAt,
     lastWasCorrect: wasCorrect,
     reviewEase: ease,
-    // Errou: 0 dias, volta para "Revisar agora" na hora
+    // Errou: 0 dias, volta a ser ficha da vez na hora
     nextReviewAt: addMs(answeredAt, intervalDays * DAY),
   };
 }
 
-/** A ficha já foi estudada e chegou a hora de revisar. */
-export function isDue(card: CardStats, now = Date.now()): boolean {
-  const { nextReviewAt } = reviewState(card);
-  return nextReviewAt !== null && new Date(nextReviewAt).getTime() <= now;
+/** Fim do dia de `now`, no horário do aparelho. */
+function endOfDay(now: number): number {
+  const day = new Date(now);
+  day.setHours(23, 59, 59, 999);
+  return day.getTime();
 }
 
-/** Fichas para "Revisar agora", na ordem do baralho (as erradas na última vez entram sempre). */
-export function dueCards<T extends CardStats>(cards: T[], now = Date.now()): T[] {
-  return cards.filter((c) => isDue(c, now));
+/**
+ * Fichas da vez, na ordem do baralho: é a rodada do "Estudar". Entram as que nunca
+ * foram estudadas e as que têm a revisão marcada para hoje ou antes (a errada entra na
+ * hora). Vale o dia, e não a hora, como no Anki: quem estudou ontem às 20h encontra as
+ * fichas hoje de manhã, sem esperar dar 20h. Data estragada no aparelho também entra:
+ * do contrário a ficha nunca mais apareceria.
+ */
+export function studyCards<T extends CardStats>(cards: T[], now = Date.now()): T[] {
+  const limit = endOfDay(now);
+  return cards.filter((c) => {
+    const next = reviewState(c).nextReviewAt;
+    return next === null || !(Date.parse(next) > limit);
+  });
+}
+
+/**
+ * Quando a próxima ficha volta, para a tela dizer: "amanhã", "em 3 dias", "em 12 de
+ * dezembro". null = nenhuma ficha esperando (baralho nunca estudado, ou todas da vez).
+ */
+export function nextReviewWhen(cards: CardStats[], now = Date.now()): string | null {
+  const limit = endOfDay(now);
+  let next = Infinity;
+  for (const c of cards) {
+    const at = Date.parse(reviewState(c).nextReviewAt ?? "");
+    if (at > limit && at < next) next = at;
+  }
+  if (next === Infinity) return null;
+  const days = Math.round((endOfDay(next) - limit) / DAY);
+  if (days <= 1) return "amanhã";
+  if (days < 7) return `em ${days} dias`;
+  return `em ${new Date(next).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}`;
 }
 
 export interface StudyAnswer {
@@ -171,8 +203,10 @@ export interface DeckStats {
   studiedCards: number;
   /** Fichas que a pessoa errou na última vez */
   missed: number;
-  /** Fichas para "Revisar agora" (erradas e as que chegaram na data de revisão) */
+  /** Fichas da vez: as que o "Estudar" traz agora (novas, erradas e as da data de revisão) */
   due: number;
+  /** Quando a próxima ficha volta ("amanhã", "em 3 dias"...); null = nenhuma esperando */
+  next: string | null;
 }
 
 export function deckStats(cards: CardStats[], now = Date.now()): DeckStats {
@@ -184,25 +218,32 @@ export function deckStats(cards: CardStats[], now = Date.now()): DeckStats {
     incorrect += c.incorrectCount ?? 0;
     if ((c.correctCount ?? 0) + (c.incorrectCount ?? 0) > 0) studiedCards++;
   }
-  return { correct, incorrect, studiedCards, missed: missedCards(cards).length, due: dueCards(cards, now).length };
+  return {
+    correct,
+    incorrect,
+    studiedCards,
+    missed: missedCards(cards).length,
+    due: studyCards(cards, now).length,
+    next: nextReviewWhen(cards, now),
+  };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Frase do baralho, ouvida sem contexto visual: "No total, 45 acertos e 12
- * erros. 3 fichas para revisar agora." null = nunca estudado.
+ * erros. 3 fichas para estudar agora." null = nunca estudado.
  */
 export function deckStatsText(stats: DeckStats): string | null {
   if (stats.correct + stats.incorrect === 0) return null;
   const total = `No total, ${plural(stats.correct, "acerto", "acertos")} e ${plural(stats.incorrect, "erro", "erros")}.`;
-  return `${total} ${dueText(stats.due)}`;
+  return `${total} ${dueText(stats.due, stats.next)}`;
 }
 
-/** "Nenhuma ficha para revisar agora." / "1 ficha para revisar agora." / "3 fichas..." */
-export function dueText(due: number): string {
-  if (due === 0) return "Nenhuma ficha para revisar agora.";
-  return `${plural(due, "ficha", "fichas")} para revisar agora.`;
+/** "3 fichas para estudar agora." / "Nenhuma ficha para estudar agora: a próxima revisão é amanhã." */
+export function dueText(due: number, next: string | null = null): string {
+  if (due > 0) return `${plural(due, "ficha", "fichas")} para estudar agora.`;
+  return next ? `Nenhuma ficha para estudar agora: a próxima revisão é ${next}.` : "Nenhuma ficha para estudar agora.";
 }
 
 /** Campos para a API, só os que existem (ficha nunca estudada não manda nada). */

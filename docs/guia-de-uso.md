@@ -28,8 +28,10 @@ Dica: os campos aceitam o ditado por voz do teclado do celular.
 Se você já tem uma lista de perguntas, em **Importar arquivo** escolha um arquivo:
 
 - **TXT:** uma ficha por linha, com pergunta e resposta separadas por ponto e vírgula. Exemplo: `Capital do Brasil?; Brasília`
-- **CSV:** planilha com as colunas pergunta e resposta.
+- **CSV:** planilha com as colunas pergunta e resposta. No Excel, "Salvar como" CSV funciona, e os acentos chegam certos.
 - **JSON:** o arquivo exportado pelo próprio CardVoz.
+
+Cada baralho pode receber até 1000 fichas por arquivo, e cada pergunta ou resposta, até 5000 caracteres. Se passar, o CardVoz diz qual baralho ou ficha passou do limite.
 
 Antes do botão **Escolher arquivo** fica **Como montar o arquivo**: ao abrir, ele explica o formato e traz os botões para baixar um exemplo em TXT, CSV ou JSON. Os mesmos exemplos estão na Ajuda e em `public/modelos/` neste repositório.
 
@@ -38,13 +40,14 @@ Antes do botão **Escolher arquivo** fica **Como montar o arquivo**: ao abrir, e
 1. Na página do baralho, toque em **Estudar**. O leitor de tela lê a primeira pergunta sozinho.
 2. Pense na resposta e toque em **Ver resposta** para conferir.
 3. Toque em **Acertei** ou **Errei**. O botão **Acertei** fica sempre no mesmo lugar, à direita, e funciona mesmo sem abrir a resposta.
-4. No fim, o CardVoz diz quantas você acertou. Se errou alguma, toque em **Revisar agora** para estudar de novo só as fichas da vez; **Estudar todas de novo** repete o baralho inteiro.
+4. Para parar antes do fim, toque em **Sair do estudo**: as respostas que você já deu ficam guardadas.
+5. No fim, o CardVoz diz quantas você acertou e quando é a próxima revisão. Se errou alguma, toque em **Estudar as que errei** para vê-las de novo; **Estudar todas de novo** repete o baralho inteiro.
 
 ### Acertos, erros e revisão
 
-Cada baralho funciona como uma matéria: a página dele mostra quantas vezes você acertou e errou no total e quantas fichas revisar agora (ex.: "No total, 45 acertos e 12 erros. 3 fichas para revisar agora.").
+Cada baralho funciona como uma matéria: a página dele mostra quantas vezes você acertou e errou no total e quantas fichas há para estudar agora (ex.: "No total, 45 acertos e 12 erros. 3 fichas para estudar agora."). Quando não há nenhuma, diz quando elas voltam ("a próxima revisão é amanhã").
 
-O CardVoz lembra quando revisar cada ficha (revisão espaçada):
+O CardVoz lembra quando revisar cada ficha (revisão espaçada), e o **Estudar** traz só as **fichas da vez**: as novas, as que você errou e as que chegaram no dia de revisar. A ficha que você acertou hoje não aparece de novo até o dia de voltar:
 
 | Resposta | Próxima revisão |
 |---|---|
@@ -53,12 +56,13 @@ O CardVoz lembra quando revisar cada ficha (revisão espaçada):
 | Acertei na data da revisão | cada vez mais longe: 3 dias, 8 dias, 20 dias, 50 dias, 4 meses, 10 meses e, no máximo, 1 ano |
 
 - **Cada ficha tem o próprio ritmo.** A ficha que você já errou cresce mais devagar e volta mais vezes; a que você sempre acerta vai ficando para mais longe.
-- **Estudar antes da data não atrapalha.** Em **Estudar** (com todas as fichas), o CardVoz conta só o tempo que passou desde a última resposta. Estudar o baralho inteiro todo dia não empurra as fichas para daqui a meses.
+- **Vale o dia, não a hora.** Quem estudou ontem à noite encontra as fichas hoje de manhã.
+- **Estudar antes da data não atrapalha.** Em **Estudar todas** (na página do baralho, para a véspera de uma prova), o CardVoz conta só o tempo que passou desde a última resposta. Estudar o baralho inteiro todo dia não empurra as fichas para daqui a meses.
 - **Revisou com atraso e acertou?** A ficha ganha um intervalo um pouco maior, porque você lembrou por mais tempo que o combinado.
 - É o mesmo jeito de marcar as revisões do Anki, com os dois botões do CardVoz: "Acertei" e "Errei".
 
-- **Revisar agora** aparece quando há fichas da vez: em **Meus baralhos**, no cartão de cada baralho (entre **Estudar** e **Ver fichas**), e na página do baralho.
-- Se não houver nenhuma, o CardVoz diz a data da próxima revisão.
+- Em **Meus baralhos**, o cartão de cada baralho mostra quantas fichas há para estudar agora ou, se você está em dia, quando é a próxima revisão ("amanhã", "em 3 dias").
+- Se você tocar em **Estudar** sem nenhuma ficha da vez, o CardVoz avisa que você está em dia, diz quando é a próxima revisão e oferece **Estudar todas mesmo assim**.
 - Sem conta, os números ficam neste aparelho. Com conta, ficam também na conta e aparecem nos outros aparelhos. Ao levar um baralho do aparelho para a conta, os números vão junto.
 
 No computador, dá para ligar atalhos de uma tecla na Ajuda: Espaço mostra a resposta, 1 marca "Acertei" e 2 marca "Errei".

@@ -2,7 +2,8 @@
  * Confere todas as telas em larguras de celular, no Chromium e no Firefox:
  * - a página não pode ganhar rolagem lateral (WCAG 1.4.10, reflow a 320px);
  * - nenhum texto visível abaixo de 16px (regra 2 do AGENTS.md);
- * - os diálogos (do baralho e do Perfil) cabem na tela, com o "Fechar" visível.
+ * - os diálogos (Ajuda, do baralho e do Perfil) cabem na tela, com o "Fechar" visível;
+ * - o mesmo nas telas que só aparecem depois de um toque (menu, resposta, resumo da rodada).
  *
  * Usa um baralho de exemplo no aparelho (sem login) e repete tudo com nomes
  * longos sem espaço, que costumam alargar a página. O Perfil pede login: lá a
@@ -20,11 +21,23 @@ const LARGURAS = [320, 360, 375, 412];
 const PAGINAS = [
   "/", "/entrar/", "/esqueci-senha/", "/redefinir-senha/#codigo=teste", "/confirmar-email/#codigo=teste", "/cadastro/", "/privacidade/", "/perfil/", "/baralhos/",
   "/baralhos/novo/", "/baralho/?id=teste", "/baralho/adicionar/?id=teste", "/estudar/?deck=teste",
-  "/estudar/?deck=teste&so=revisar",
+  // Estudar todas (o endereço sem "so" traz só as fichas da vez)
+  "/estudar/?deck=teste&so=todas",
+  // Endereço que não existe: a "Página não encontrada" (not-found.tsx)
+  "/endereco-que-nao-existe/",
+];
+// Telas que só aparecem depois de tocar em algo: os botões são tocados em ordem e a
+// página é medida no fim. O baralho de exemplo tem 2 fichas: dois "Acertei" fecham a rodada
+const ESTADOS = [
+  { estado: "menu aberto", caminho: "/baralhos/", botoes: [/^Menu/] },
+  { estado: "resposta revelada", caminho: "/estudar/?deck=teste", botoes: [/^Ver resposta/] },
+  { estado: "resumo da rodada", caminho: "/estudar/?deck=teste", botoes: [/^Acertei/, /^Acertei/] },
 ];
 const API = (process.env.API || "http://localhost:5000/api").replace(/\/$/, "");
 // Botões que abrem diálogos, por página. "logado": a página pede a API simulada
 const DIALOGOS = [
+  // A Ajuda abre igual em qualquer página
+  { caminho: "/baralhos/", botoes: [/^Ajuda/] },
   {
     caminho: "/baralho/?id=teste",
     botoes: [/^Renomear baralho/, /^Editar ficha 1/, /^Excluir ficha 1/, /^Idioma das fichas/, /^Excluir baralho/],
@@ -68,7 +81,7 @@ function baralho(titulo, pergunta) {
     sourceDeckId: null, createdAt: data, updatedAt: data, kind: "aparelho", account: null,
     editedOffAccount: false, upload: null,
     cards: [
-      // Estudada e errada na última vez: a página mostra os acertos e erros e "Revisar agora"
+      // Estudada e errada na última vez: a página mostra os acertos e erros e quantas há para estudar agora
       { id: "f1", question: pergunta, answer: "4", displayOrder: 0, createdAt: data,
         correctCount: 1, incorrectCount: 2, lastAnsweredAt: data, lastWasCorrect: false },
       { id: "f2", question: "Quanto é 3²?", answer: "9", displayOrder: 1, createdAt: data },
@@ -143,6 +156,27 @@ for (const [nome, tipo] of [["Chromium", chromium], ["Firefox", firefox]]) {
         if (pequenos.length) problemas.push(`${onde(caminho)} texto abaixo de 16px: ${pequenos.join(", ")}`);
       }
 
+      for (const { estado, caminho, botoes } of ESTADOS) {
+        await pagina.goto(SITE + caminho);
+        await pagina.waitForLoadState("networkidle");
+        conferidos++;
+        try {
+          for (const botao of botoes) {
+            await pagina.getByRole("button", { name: botao }).first().click({ timeout: 5000 });
+            // Mais que a trava de 400ms entre as respostas do estudo
+            await pagina.waitForTimeout(500);
+          }
+        } catch {
+          problemas.push(`${onde(`${caminho} (${estado})`)} não dá para tocar nos botões`);
+          continue;
+        }
+        const { rolagem, pequenos } = await pagina.evaluate(medirPagina);
+        if (rolagem > 0) problemas.push(`${onde(`${caminho} (${estado})`)} rolagem lateral de ${rolagem}px`);
+        if (pequenos.length) {
+          problemas.push(`${onde(`${caminho} (${estado})`)} texto abaixo de 16px: ${pequenos.join(", ")}`);
+        }
+      }
+
       for (const { caminho, logado, botoes } of DIALOGOS) {
         // Sessão de teste numa aba própria, sem os baralhos do aparelho (eles abririam
         // o "Levar para sua conta?" logo ao entrar)
@@ -159,6 +193,15 @@ for (const [nome, tipo] of [["Chromium", chromium], ["Firefox", firefox]]) {
         }
         await aba.goto(SITE + caminho);
         await aba.waitForLoadState("networkidle");
+        if (logado) {
+          // Em PAGINAS a página com login é medida deslogada (cai em Entrar): mede aqui
+          const { rolagem, pequenos } = await aba.evaluate(medirPagina);
+          conferidos++;
+          if (rolagem > 0) problemas.push(`${onde(`${caminho} (com login)`)} rolagem lateral de ${rolagem}px`);
+          if (pequenos.length) {
+            problemas.push(`${onde(`${caminho} (com login)`)} texto abaixo de 16px: ${pequenos.join(", ")}`);
+          }
+        }
         for (const botao of botoes) {
           const alvo = aba.getByRole("button", { name: botao }).first();
           conferidos++;
@@ -186,6 +229,11 @@ for (const [nome, tipo] of [["Chromium", chromium], ["Firefox", firefox]]) {
 
 if (problemas.length) {
   console.error(`${problemas.length} problema(s) em ${conferidos} conferências:\n- ${problemas.join("\n- ")}`);
+  process.exit(1);
+}
+if (conferidos === 0) {
+  // Sem navegador instalado nada foi conferido: não pode passar como "tudo certo"
+  console.error("Nenhuma conferência foi feita. Instale os navegadores: npx playwright install chromium firefox");
   process.exit(1);
 }
 console.log(`Tudo certo: ${conferidos} conferências sem rolagem lateral, texto pequeno ou diálogo fora da tela.`);

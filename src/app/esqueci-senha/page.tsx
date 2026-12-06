@@ -29,6 +29,9 @@ export default function EsqueciSenhaPage() {
       return;
     }
     setSubmitting(true);
+    // A API responde sempre a mesma frase: limpa antes, para o "Enviar de novo"
+    // mudar o texto e o leitor de tela anunciar outra vez
+    setSent("");
     try {
       setSent(await requestPasswordReset(typed));
     } catch (err) {
@@ -39,7 +42,7 @@ export default function EsqueciSenhaPage() {
   };
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <nav aria-label="Navegação estrutural">
         <Link href={routes.login} className={styles.backLink}>
           <ArrowLeft aria-hidden="true" />

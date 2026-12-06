@@ -35,29 +35,18 @@ export const routes = {
   importDeck: "/baralhos/novo/#importar",
   deck: (idOrSlug: string) => `/baralho/?id=${idParam(idOrSlug)}`,
   addCards: (idOrSlug: string) => `/baralho/adicionar/?id=${idParam(idOrSlug)}`,
+  /** Estudar: só as fichas da vez (novas, erradas e as que chegaram na data de revisão) */
   study: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}`,
-  /** Revisar agora: as fichas erradas e as que chegaram na data de revisão */
-  review: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}&so=revisar`,
+  /** Estudar todas, mesmo as que ainda não chegaram na data */
+  studyAll: (idOrSlug: string) => `/estudar/?deck=${idParam(idOrSlug)}&so=todas`,
 };
 
 /**
- * Páginas que abrem sem login. As demais mandam para /entrar/. Baralhos e
- * estudo funcionam sem conta, com tudo guardado no aparelho.
+ * Páginas que pedem login (o AuthGate manda para /entrar/). Página nova que pede login
+ * entra aqui. Todo o resto abre sem conta: baralhos e estudo guardam tudo no aparelho,
+ * e o endereço que não existe mostra a "Página não encontrada" em vez de pedir login.
  */
-export const PUBLIC_PATHS = [
-  routes.home,
-  routes.login,
-  routes.register,
-  routes.forgotPassword,
-  routes.resetPassword,
-  routes.confirmEmail,
-  routes.privacy,
-  routes.decks,
-  routes.newDeck,
-  "/baralho/",
-  "/baralho/adicionar/",
-  "/estudar/",
-];
+export const PROTECTED_PATHS = [routes.profile];
 
 /** Compara caminhos ignorando a barra final ("/entrar" e "/entrar/"). */
 export function samePath(a: string, b: string): boolean {

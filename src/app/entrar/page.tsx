@@ -15,13 +15,14 @@ import {
 import { ApiError, errorMessage, wakeApi } from "@/lib/http";
 import { loginWithGoogleCode, loginWithPassword } from "@/lib/auth/session";
 import { getGoogleRedirectUri, isGoogleConfigured, readGoogleCallback } from "@/lib/auth/google";
+import { announce } from "@/lib/data";
 import { markOfferTransfer, takeOfferTransfer } from "@/lib/data/transfer";
 import { routes, safeRedirect } from "@/lib/routes";
 import styles from "./page.module.scss";
 
 function EntrarLoading({ message }: { message: string }) {
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <LoadingStatus>{message}</LoadingStatus>
       <div className={styles.skeleton} aria-hidden="true">
         <Skeleton width="70%" height="2.5rem" />
@@ -90,13 +91,16 @@ function EntrarContent() {
       code: callback.code,
       codeVerifier: callback.verifier,
       redirectUri: getGoogleRedirectUri(),
-    }).catch((err) => {
-      takeOfferTransfer();
-      setError(
-        err instanceof ApiError ? err.message : "Não foi possível entrar. Tente de novo."
-      );
-      setExchanging(false);
-    });
+    })
+      // Aviso global: continua na tela (e é lido) depois de a página trocar
+      .then(() => announce("Você entrou na sua conta."))
+      .catch((err) => {
+        takeOfferTransfer();
+        setError(
+          err instanceof ApiError ? err.message : "Não foi possível entrar. Tente de novo."
+        );
+        setExchanging(false);
+      });
   }, []);
 
   // Já logado (sessão restaurada ou acabou de entrar): segue para onde ia
@@ -132,6 +136,7 @@ function EntrarContent() {
       // Ao dar certo, o AuthProvider fica logado e o efeito acima segue para "voltar"
       markOfferTransfer();
       await loginWithPassword({ email: typedEmail, password });
+      announce("Você entrou na sua conta.");
     } catch (err) {
       takeOfferTransfer();
       setSubmitting(false);
@@ -157,7 +162,7 @@ function EntrarContent() {
   }
 
   return (
-    <main id="main-content" className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <div>
         <h1 className={styles.title}>Entrar no CardVoz</h1>
         <p className={styles.lead}>

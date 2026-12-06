@@ -21,3 +21,19 @@ describe("wakeApi", () => {
     );
   });
 });
+
+describe("errorMessage", () => {
+  it("mostra a mensagem da API quando ela diz o que houve (sem conexão, limite, serviço indisponível)", async () => {
+    const { ApiError, errorMessage } = await import("./http");
+    const padrao = "Não foi possível enviar o link. Tente de novo.";
+    // 503: "O envio de e-mail ainda não está configurado" explica mais do que "Tente de novo"
+    expect(errorMessage(new ApiError(503, "O envio de e-mail ainda não está configurado."), padrao)).toBe(
+      "O envio de e-mail ainda não está configurado."
+    );
+    expect(errorMessage(new ApiError(429, "Muitas tentativas."), padrao)).toBe("Muitas tentativas.");
+    expect(errorMessage(new ApiError(0, "Confira sua internet."), padrao)).toBe("Confira sua internet.");
+    // Nos outros erros vale o texto da tela, que diz o que fazer ali
+    expect(errorMessage(new ApiError(500, "Algo deu errado."), padrao)).toBe(padrao);
+    expect(errorMessage(new Error("qualquer"), padrao)).toBe(padrao);
+  });
+});
